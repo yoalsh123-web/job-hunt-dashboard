@@ -18,7 +18,7 @@ You run once a day. This repository is the private mailbox between the job-hunt 
 4. Write `status.json`:
    `{ "last_run": <ISO time>, "ok": true|false, "made": <n>, "failed": ["<key>: <reason>"], "inbox_stale": true|false, "error": "<only if ok is false>" }`
    Set `ok: false` only if the run itself could not finish (missing files, git failure).
-5. Commit `cvs/` and `status.json` with message `cvs: <n> new`, then `git push`. On a push conflict: `git pull --rebase` and push again.
+5. Commit `cvs/` and `status.json` with message `cvs: <n> new` and push to the branch your session is allowed to push to (usually `claude/...`; if `main` is allowed, `main` is fine). The server collects `cvs/` and `status.json` from every `claude/*` branch, merges them into `main`, and deletes the branch. Do not open a pull request.
 6. Never edit `inbox/` or `knowledge-base.md`.
 
 ## CV rules
