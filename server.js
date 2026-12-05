@@ -6,6 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
 const { tailorCv } = require('./lib/tailor');
+const bridge = require('./lib/bridge');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -72,6 +73,8 @@ function addColumn(table, col, type) {
 addColumn('cv_versions', 'notes', 'TEXT');
 addColumn('cv_versions', 'model', 'TEXT');
 addColumn('applications', 'description', 'TEXT');   // טקסט המשרה, להתאמת קו"ח למשרות שהוזנו ידנית
+
+bridge.start(db);
 
 const STAGES = ['to_apply', 'applied', 'screening', 'interview', 'offer', 'rejected', 'withdrawn'];
 
@@ -191,7 +194,13 @@ const routes = {
       if (j) { jobText = [j.title, j.text, j.link].filter(Boolean).join('\n'); title = b.application_id ? title : (j.title || title); }
     }
     const kb = fs.existsSync(KB_PATH) ? fs.readFileSync(KB_PATH, 'utf8') : '';
-    const out = await tailorCv({ kb, jobText, lang: b.lang === 'he' ? 'he' : 'en' });
+    let out;
+    try { out = await tailorCv({ kb, jobText, lang: b.lang === 'he' ? 'he' : 'en' }); }
+    catch (e) {
+      if (e.status === 401 || /authentication|api key|apiKey/i.test(e.message))
+        throw Object.assign(new Error('אין מפתח API. הקו״ח יוכן אוטומטית במשימת הבוקר'), { code: 400 });
+      throw e;
+    }
     const label = `${title} · ${b.lang === 'he' ? 'HE' : 'EN'}`;
     const r = db.prepare('INSERT INTO cv_versions (label, job_id, content, notes, model) VALUES (?, ?, ?, ?, ?)')
       .run(label, jobId, out.cv, out.notes, out.model);
@@ -202,6 +211,10 @@ const routes = {
 
   // מאגר הידע (Markdown) – המקור לכל התאמת קו"ח
   'GET /api/knowledge-base': () => ({ content: fs.existsSync(KB_PATH) ? fs.readFileSync(KB_PATH, 'utf8') : '' }),
+
+  // מצב הגשר והמשימה המתוזמנת, לפס התקלות
+  'GET /api/bridge': () => ({ ...bridge.state, problems: bridge.problems() }),
+  'POST /api/bridge/sync': async () => { await bridge.sync(db); return { ...bridge.state, problems: bridge.problems() }; },
 
   'GET /api/companies': () => readJsonFile(COMPANIES_PATH, [])
 };

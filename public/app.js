@@ -195,6 +195,25 @@ async function loadCompanies() {
     : '<p class="empty">רשימת החברות לא נמצאה. שים אותה ב-private/companies.json</p>';
 }
 
+// ---------- פס תקלות (גשר + משימה מתוזמנת) ----------
+async function checkAlerts() {
+  try {
+    const b = await api('/api/bridge');
+    const list = b.problems || [];
+    $('#alerts').hidden = !list.length;
+    $('#alerts').innerHTML = list.map(p => `<div>⚠ ${esc(p)}</div>`).join('') +
+      (list.length ? '<button id="retrySync" class="ghost">סנכרן עכשיו</button>' : '');
+  } catch (e) {
+    $('#alerts').hidden = false;
+    $('#alerts').innerHTML = `<div>⚠ השרת לא עונה: ${esc(e.message)}</div>`;
+  }
+}
+document.addEventListener('click', async e => {
+  if (e.target.id !== 'retrySync') return;
+  e.target.disabled = true; await api('/api/bridge/sync', { method: 'POST' }); checkAlerts();
+});
+checkAlerts(); setInterval(checkAlerts, 120_000);
+
 // פתיחה לפי #טאב בכתובת (למשל /#feed)
 const start = document.querySelector(`#tabs button[data-tab="${location.hash.slice(1)}"]`) || document.querySelector('#tabs button');
 start.click();

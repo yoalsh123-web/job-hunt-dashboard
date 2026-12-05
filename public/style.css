@@ -58,3 +58,6 @@ details { margin-top:14px; }
   .split { display:block; }
   .cv-page { border:none; padding:0; min-height:0; }
 }
+.alerts { background:#fef2f2; border-bottom:1px solid #fecaca; color:#991b1b; padding:8px 20px; font-size:14px; display:flex; flex-direction:column; gap:4px; }
+.alerts[hidden] { display:none; }
+.alerts button { align-self:flex-start; }
