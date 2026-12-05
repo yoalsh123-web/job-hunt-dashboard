@@ -1,31 +1,47 @@
-# job-hunt-dashboard
+# Job Hunt Dashboard
 
-דשבורד אישי ופרטי לחיפוש עבודה. רץ על אותו שרת Oracle של הבוט, וקורא את `jobs.db` שלו.
+A personal command center for a high-volume student job search: it turns a noisy stream of WhatsApp job posts into a ranked feed, tracks every application through the pipeline, and keeps tailored CV versions next to the jobs they were written for.
 
-## מודולים
-| מודול | מצב |
+> Hebrew, RTL UI. Built for my own search; runs privately on a small cloud VM.
+
+![Overview](docs/overview.png)
+
+## Why
+Student roles in Israeli tech are posted mostly in WhatsApp groups, dozens a day, with no structure. Applying fast matters more than applying perfectly, so the bottleneck is triage: which posts are worth a click, what did I already send, and what is the next step on each one.
+
+## How it works
+```
+WhatsApp groups ──► job-bot (Node, Baileys) ──► LLM scoring (0-100) ──► SQLite jobs.db
+                                                                          │
+                     Career-site scanner (planned) ──────────────────────►│
+                                                                          ▼
+                                                     job-hunt-dashboard (this repo)
+                                                     feed · tracker · CV versions
+```
+- **Job feed** – every post the bot classified as a job, filtered by score and field (PM, Data, AI, BI, Automation). One click moves it to the tracker or dismisses it.
+- **Application tracker** – kanban from *to apply* → *applied* → *screening* → *interview* → *offer*, with a next-step note per card.
+- **CV editor** – stores CV versions (Markdown) next to a personal knowledge base. Next: automatic per-job tailoring with the Claude API.
+- **Companies** – target list for the career-site scanner.
+
+| Feed | Tracker |
 |---|---|
-| סקירה (KPIs, להגיש היום) | שלד עובד |
-| פיד משרות מהבוט (סינון לפי ציון ותחום, להגשה או לא רלוונטי) | שלד עובד |
-| מעקב הגשות (קנבן לפי שלב) | שלד עובד |
-| עורך קו"ח (מאגר ידע + גרסאות) | שמירה ידנית. התאמה אוטומטית בשלב הבא |
-| חברות לסורק | תצוגה בלבד. הסורק עצמו בשלב הבא |
-| מרכז למידה, לינקדאין | בהמשך |
+| ![Feed](docs/feed.png) | ![Tracker](docs/tracker.png) |
 
-## ארכיטקטורה
-- Node 22, בלי תלויות: `node:http` + `node:sqlite`, צד לקוח ב-JS נקי בלי build.
-- DB אחד: `jobs.db` של הבוט. הדשבורד מוסיף טבלאות `applications` ו-`cv_versions`.
-- פרטיות: מאזין ל-`127.0.0.1` כברירת מחדל, וגישה מבחוץ דרך SSH tunnel או Tailscale. אם פותחים החוצה, חובה `DASHBOARD_PASSWORD`.
-- קבצים אישיים (מאגר ידע, רשימת חברות) בתיקייה `private/`, שלא נכנסת ל-git.
+## Design choices
+- **Zero dependencies.** Node 22's built-in `node:http` and `node:sqlite`, vanilla JS, no build step. Nothing to patch, nothing to break.
+- **One database.** The dashboard reads the bot's `jobs.db` directly (WAL mode) and adds its own `applications` and `cv_versions` tables, so there is no sync layer.
+- **Private by default.** Binds to `127.0.0.1` and is reached over an SSH tunnel; refuses to start on a public interface without a password. Personal files (knowledge base, CVs) live in a git-ignored `private/` folder, and a CI check blocks private files and secrets from ever being committed.
 
-## הרצה מקומית
+## Run locally
 ```bash
-cp .env.example .env          # ועדכן DATA_DIR
-npm run seed                  # אופציונלי: נתוני דמו (רק בלי DB אמיתי)
-npm start                     # http://127.0.0.1:3000
+cp .env.example .env
+npm run seed     # demo data
+npm start        # http://127.0.0.1:3000
 ```
+Requires Node ≥ 22.13.
 
-## גישה מהשרת
-```bash
-ssh -L 3000:127.0.0.1:3000 ubuntu@<oracle-ip>   # ואז לפתוח http://localhost:3000
-```
+## Roadmap
+- [x] Feed, tracker, CV versions, companies
+- [ ] Per-job CV tailoring (Claude API + knowledge base)
+- [ ] Career-site scanner (Workday / Greenhouse / Comeet APIs)
+- [ ] Learning center and LinkedIn post planner

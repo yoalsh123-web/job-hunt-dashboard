@@ -22,6 +22,7 @@ $('#tabs').addEventListener('click', e => {
   if (!b || b.disabled) return;
   document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('active', x === b));
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.id === b.dataset.tab));
+  history.replaceState(null, '', '#' + b.dataset.tab);
   loaders[b.dataset.tab]?.();
 });
 
@@ -128,4 +129,7 @@ async function loadCompanies() {
     : '<p class="empty">רשימת החברות לא נמצאה. שים אותה ב-private/companies.json</p>';
 }
 
-loadOverview().catch(err => { $('#kpis').innerHTML = `<p class="empty">שגיאה: ${esc(err.message)}</p>`; });
+// פתיחה לפי #טאב בכתובת (למשל /#feed)
+const start = document.querySelector(`#tabs button[data-tab="${location.hash.slice(1)}"]`) || document.querySelector('#tabs button');
+start.click();
+window.addEventListener('error', err => { $('#kpis').innerHTML = `<p class="empty">שגיאה: ${esc(err.message)}</p>`; });
