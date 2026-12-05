@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
 const { tailorCv } = require('./lib/tailor');
 const bridge = require('./lib/bridge');
+const scanner = require('./lib/scanner');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -78,8 +79,10 @@ function addColumn(table, col, type) {
 addColumn('cv_versions', 'notes', 'TEXT');
 addColumn('cv_versions', 'model', 'TEXT');
 addColumn('applications', 'description', 'TEXT');   // טקסט המשרה, להתאמת קו"ח למשרות שהוזנו ידנית
+addColumn('cv_versions', 'sources', 'TEXT');           // גם כשהגשר כבוי, כדי ש-/api/bridge לא ייפול
 
 bridge.start(db);
+scanner.start(db);
 
 const STAGES = ['to_apply', 'applied', 'screening', 'interview', 'offer', 'rejected', 'withdrawn'];
 
@@ -227,9 +230,15 @@ const routes = {
     const bad = db.prepare(`SELECT id, label, sources FROM cv_versions WHERE sources IS NOT NULL AND created_at >= datetime('now','-7 day')`).all()
       .map(v => ({ ...v, s: JSON.parse(v.sources) })).filter(v => v.s.error || v.s.check?.problems)
       .map(v => `בקו״ח ״${v.label}״ ${v.s.error ? v.s.error : v.s.check.problems + ' שורות לא מאומתות מול מאגר הידע'}`);
-    return { ...bridge.state, problems: [...bridge.problems(), ...bad] };
+    return { ...bridge.state, problems: [...bridge.problems(), ...scanner.problems(), ...bad] };
   },
   'POST /api/bridge/sync': async () => { await bridge.sync(db); return { ...bridge.state, problems: bridge.problems() }; },
+
+  // סורק אתרי הקריירה: מצב הריצה האחרונה לכל מקור, וסיכום החלטות
+  'GET /api/scanner': () => ({
+    lastRun: scanner.state.lastRun, running: scanner.state.running, lastResult: scanner.state.lastResult, sources: scanner.state.sources,
+    decisions: scanner.state.enabled ? db.prepare('SELECT decision, COUNT(*) AS n FROM scanner_seen GROUP BY decision').all() : []
+  }),
 
   'GET /api/companies': () => readJsonFile(COMPANIES_PATH, [])
 };

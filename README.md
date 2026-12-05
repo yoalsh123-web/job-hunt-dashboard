@@ -13,7 +13,7 @@ Student roles in Israeli tech are posted mostly in WhatsApp groups, dozens a day
 ```
 WhatsApp groups ──► job-bot (Node, Baileys) ──► LLM scoring (0-100) ──► SQLite jobs.db
                                                                           │
-                     Career-site scanner (planned) ──────────────────────►│
+                     Career-site scanner ────────────────────────────────►│
                                                                           ▼
                                                      job-hunt-dashboard (this repo)
                                                      feed · tracker · CV versions
@@ -22,6 +22,7 @@ WhatsApp groups ──► job-bot (Node, Baileys) ──► LLM scoring (0-100) 
 - **Application tracker** – kanban from *to apply* → *applied* → *screening* → *interview* → *offer*, with a next-step note per card.
 - **One-click CV tailoring** – from any job in the feed or tracker, Claude writes a one-page CV from a personal knowledge base, using only facts it contains, in English or Hebrew. It also lists the gaps against the post. Edit, save as a version, print to PDF.
 - **Companies** – target list for the career-site scanner.
+- **Career-site scanner** – every 6 hours it reads the public job APIs of Greenhouse, SmartRecruiters, Comeet and Workday for the companies in `scanner/sources.json`, keeps only student roles in central Israel, scores them with transparent keyword rules (no LLM), drops posts the WhatsApp bot already caught (same link, job id, or company + title), and writes them into the same `jobs` table. From there the feed, tracker and morning CV task treat them exactly like bot jobs. `npm run scan -- --dry-run` shows what it would add.
 
 | Feed | Tracker |
 |---|---|
@@ -46,5 +47,5 @@ Requires Node ≥ 22.13.
 ## Roadmap
 - [x] Feed, tracker, CV versions, companies
 - [x] Per-job CV tailoring (Claude API + knowledge base)
-- [ ] Career-site scanner (Workday / Greenhouse / Comeet APIs)
+- [x] Career-site scanner (Workday / Greenhouse / Comeet / SmartRecruiters APIs)
 - [ ] Learning center and LinkedIn post planner
