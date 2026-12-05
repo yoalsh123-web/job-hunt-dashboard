@@ -61,3 +61,12 @@ details { margin-top:14px; }
 .alerts { background:#fef2f2; border-bottom:1px solid #fecaca; color:#991b1b; padding:8px 20px; font-size:14px; display:flex; flex-direction:column; gap:4px; }
 .alerts[hidden] { display:none; }
 .alerts button { align-self:flex-start; }
+.sources { background:#fff; border:1px solid var(--line); border-radius:8px; padding:10px 14px; margin-bottom:14px; font-size:13px; }
+.sources h3 { margin:0 0 6px; font-size:14px; }
+.sources .ok { color:#166534; } .sources .bad { color:#991b1b; }
+table.src td { vertical-align:top; border-bottom:1px solid var(--line); padding:6px; text-align:start; }
+table.src tr.bad { background:#fef2f2; }
+.tag { font-size:12px; font-weight:600; }
+.quote { background:#f9fafb; border-inline-start:3px solid #d1d5db; padding:2px 6px; margin-top:3px; }
+.cv-page .unverified { background:#fee2e2; outline:1px dashed #dc2626; }
+@media print { .cv-page .unverified { background:none; outline:none; } }

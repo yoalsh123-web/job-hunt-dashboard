@@ -133,11 +133,46 @@ function renderPreview() {
   const text = $('#cvContent').value;
   $('#cvPreview').dir = hasHebrew(text) ? 'rtl' : 'ltr';
   $('#cvPreview').innerHTML = md(text);
+  markBadLines();
 }
 function showCv(v) {
   $('#cvLabel').value = v.label || ''; $('#cvContent').value = v.content || '';
   $('#cvNotes').hidden = !v.notes; $('#cvNotes').innerHTML = v.notes ? '<strong>הערות להגשה</strong>' + md(v.notes) : '';
+  renderSources(v.sources);
   renderPreview();
+}
+let badLines = [];
+// מסמן באדום בתצוגה את השורות שלא אומתו
+function markBadLines() {
+  const n = t => t.replace(/\s+/g, ' ').trim();
+  for (const el of $('#cvPreview').querySelectorAll('li, p'))
+    el.classList.toggle('unverified', badLines.includes(n(el.textContent)));
+}
+// מה נכתב, מה שונה ולמה, ומקור לכל שורה. ירוק = הציטוט נמצא במאגר הידע, אדום = לא נמצא או לא מבוסס.
+const VERDICT = { verbatim: ['מילה במילה', 'ok'], reworded: ['ניסוח מחדש', 'ok'], quote_not_found: ['הציטוט לא נמצא במאגר', 'bad'], unsupported: ['לא מבוסס', 'bad'] };
+function renderSources(raw) {
+  const box = $('#cvSources');
+  let s = null;
+  try { s = raw ? JSON.parse(raw) : null; } catch { s = { error: 'קובץ המקורות פגום' }; }
+  box.hidden = !s;
+  badLines = (s?.lines || []).filter(l => l.verdict === 'unsupported' || l.verdict === 'quote_not_found')
+    .map(l => String(l.cv).replace(/\*\*/g, '').replace(/\s+/g, ' ').trim());
+  if (!s) return;
+  if (s.error) { box.innerHTML = `<div class="bad">⚠ ${esc(s.error)}</div>`; return; }
+  const list = (title, arr) => arr?.length ? `<strong>${title}</strong><ul>${arr.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+  const c = s.check || {};
+  box.innerHTML = `
+    <h3>בדיקת מקורות: <span class="${c.problems ? 'bad' : 'ok'}">${c.ok}/${c.total} שורות מאומתות${c.problems ? `, ${c.problems} בעייתיות` : ''}</span></h3>
+    ${s.summary_he ? `<p>${esc(s.summary_he)}</p>` : ''}
+    ${list('מה שונה ולמה', s.changes_he)}${list('מה הושמט', s.omitted_he)}
+    <details ${c.problems ? 'open' : ''}><summary>מקור לכל שורה</summary>
+      <table class="src">${(s.lines || []).map(l => {
+        const [name, cls] = VERDICT[l.verdict] || ['?', 'bad'];
+        return `<tr class="${cls}"><td dir="auto">${esc(l.cv)}</td>
+          <td><span class="tag ${cls}">${name}</span><div class="meta">${esc(l.section || '')}</div>
+          <div dir="auto" class="quote">${esc(l.quote || '')}</div>${l.note_he ? `<div class="meta">${esc(l.note_he)}</div>` : ''}</td></tr>`;
+      }).join('')}</table>
+    </details>`;
 }
 async function loadCv() {
   const [{ content }, versions] = await Promise.all([api('/api/knowledge-base'), api('/api/cv')]);
@@ -215,6 +250,8 @@ document.addEventListener('click', async e => {
 checkAlerts(); setInterval(checkAlerts, 120_000);
 
 // פתיחה לפי #טאב בכתובת (למשל /#feed)
-const start = document.querySelector(`#tabs button[data-tab="${location.hash.slice(1)}"]`) || document.querySelector('#tabs button');
+const [hashTab, hashId] = location.hash.slice(1).split('/');
+const start = document.querySelector(`#tabs button[data-tab="${hashTab}"]`) || document.querySelector('#tabs button');
 start.click();
+if (hashTab === 'cv' && /^\d+$/.test(hashId || '')) openCv(hashId);   // קישור ישיר לגרסה: /#cv/12
 window.addEventListener('error', err => { $('#kpis').innerHTML = `<p class="empty">שגיאה: ${esc(err.message)}</p>`; });

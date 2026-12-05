@@ -213,7 +213,13 @@ const routes = {
   'GET /api/knowledge-base': () => ({ content: fs.existsSync(KB_PATH) ? fs.readFileSync(KB_PATH, 'utf8') : '' }),
 
   // מצב הגשר והמשימה המתוזמנת, לפס התקלות
-  'GET /api/bridge': () => ({ ...bridge.state, problems: bridge.problems() }),
+  'GET /api/bridge': () => {
+    // קו"ח שיש בהם שורות שלא אומתו מול מאגר הידע: מוצגים בפס האדום עד שנפתחים ונבדקים
+    const bad = db.prepare(`SELECT id, label, sources FROM cv_versions WHERE sources IS NOT NULL AND created_at >= datetime('now','-7 day')`).all()
+      .map(v => ({ ...v, s: JSON.parse(v.sources) })).filter(v => v.s.error || v.s.check?.problems)
+      .map(v => `בקו״ח ״${v.label}״ ${v.s.error ? v.s.error : v.s.check.problems + ' שורות לא מאומתות מול מאגר הידע'}`);
+    return { ...bridge.state, problems: [...bridge.problems(), ...bad] };
+  },
   'POST /api/bridge/sync': async () => { await bridge.sync(db); return { ...bridge.state, problems: bridge.problems() }; },
 
   'GET /api/companies': () => readJsonFile(COMPANIES_PATH, [])
