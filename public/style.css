@@ -70,3 +70,7 @@ table.src tr.bad { background:#fef2f2; }
 .quote { background:#f9fafb; border-inline-start:3px solid #d1d5db; padding:2px 6px; margin-top:3px; }
 .cv-page .unverified { background:#fee2e2; outline:1px dashed #dc2626; }
 @media print { .cv-page .unverified { background:none; outline:none; } }
+details.brief { background:#eff6ff; border-radius:6px; padding:6px 10px; margin:6px 0; font-size:13px; }
+details.brief summary { cursor:pointer; color:#1d4ed8; font-weight:600; }
+details.brief p { margin:4px 0; }
+.sources details.brief { margin-bottom:8px; }

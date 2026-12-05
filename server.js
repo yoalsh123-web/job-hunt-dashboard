@@ -57,6 +57,11 @@ db.exec(`
   );
   CREATE UNIQUE INDEX IF NOT EXISTS idx_app_job ON applications(job_id) WHERE job_id IS NOT NULL;
 
+  -- הסבר קצר בעברית על המשרה והחברה (נכתב ע"י המשימה המתוזמנת יחד עם הקו"ח)
+  CREATE TABLE IF NOT EXISTS job_briefs (
+    key TEXT PRIMARY KEY, job_id INTEGER, application_id INTEGER,
+    company TEXT, job_he TEXT, company_he TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')));
+
   CREATE TABLE IF NOT EXISTS cv_versions (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     label       TEXT NOT NULL,
@@ -117,10 +122,12 @@ const routes = {
     const showAll = url.searchParams.get('all') === '1';
     return db.prepare(`
       SELECT j.id, j.score, j.title, j.location, j.scope, j.field, j.why, j.link, j.source, j.status,
-             j.classified_at, m.group_name, m.text, a.id AS application_id, a.stage
+             j.classified_at, m.group_name, m.text, a.id AS application_id, a.stage,
+             b.company AS brief_company, b.job_he, b.company_he
       FROM jobs j
       LEFT JOIN messages m ON m.id = j.message_id
       LEFT JOIN applications a ON a.job_id = j.id
+      LEFT JOIN job_briefs b ON b.key = 'job-' || j.id
       WHERE j.is_job = 1 AND j.score >= ?
         AND (? = '' OR j.field LIKE '%' || ? || '%')
         AND (? = 1 OR (a.id IS NULL AND j.status <> 'rejected'))
@@ -135,7 +142,9 @@ const routes = {
   },
 
   'GET /api/applications': () => db.prepare(`
-      SELECT a.*, j.score FROM applications a LEFT JOIN jobs j ON j.id = a.job_id
+      SELECT a.*, j.score, b.job_he, b.company_he, b.company AS brief_company FROM applications a
+      LEFT JOIN jobs j ON j.id = a.job_id
+      LEFT JOIN job_briefs b ON b.key = CASE WHEN a.job_id IS NOT NULL THEN 'job-' || a.job_id ELSE 'app-' || a.id END
       ORDER BY CASE a.stage WHEN 'to_apply' THEN 0 ELSE 1 END, a.updated_at DESC`).all(),
 
   // הוספה למעקב: מתוך משרה בפיד (job_id) או ידנית

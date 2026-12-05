@@ -35,6 +35,9 @@ The candidate checks every CV for invented facts. The server verifies each `quot
 
 ```json
 {
+  "company": "company name as it appears in the post, or \"\" if the post does not name it",
+  "job_he": "3-4 short Hebrew sentences on the job itself: what the role does day to day, the must-have requirements, scope/hours/location, and how well it fits the candidate",
+  "company_he": "2-3 short Hebrew sentences on the company: what it does, size/stage, sector. Use web search if available. If you are not sure which company it is, say so plainly instead of guessing",
   "summary_he": "2-3 Hebrew sentences: what this CV emphasizes for this post and why",
   "changes_he": ["Hebrew bullets: what was emphasized, reordered, reworded or shortened compared with the knowledge base, and why"],
   "omitted_he": ["Hebrew bullets: notable facts from the knowledge base left out, and why"],

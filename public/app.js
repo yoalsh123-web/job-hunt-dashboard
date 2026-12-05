@@ -40,6 +40,10 @@ async function loadOverview() {
     : '<p class="empty">אין משרות שממתינות להגשה. עבור לפיד המשרות והוסף כמה.</p>';
 }
 
+const brief = x => (x.job_he || x.company_he) ? `<details class="brief"><summary>על המשרה והחברה</summary>
+  ${x.job_he ? `<p><strong>המשרה:</strong> ${esc(x.job_he)}</p>` : ''}
+  ${x.company_he ? `<p><strong>${esc(x.brief_company || 'החברה')}:</strong> ${esc(x.company_he)}</p>` : ''}</details>` : '';
+
 // ---------- פיד ----------
 async function loadFeed() {
   const q = new URLSearchParams({ min: $('#minScore').value, field: $('#fieldFilter').value });
@@ -50,6 +54,7 @@ async function loadFeed() {
         <h3>${esc(j.title || 'ללא כותרת')}</h3></div>
       <div class="meta">${esc(j.location)} · ${esc(j.scope)} · ${esc(j.field)} · ${esc(j.group_name || j.source)}</div>
       <p>${esc(j.why)}</p>
+      ${brief(j)}
       <details><summary>ההודעה המקורית</summary><pre>${esc(j.text)}</pre></details>
       <div class="actions">
         ${safeUrl(j.link) ? `<a href="${esc(j.link)}" target="_blank" rel="noopener">לקישור</a>` : ''}
@@ -76,7 +81,8 @@ $('#feedList').addEventListener('click', async e => {
 function appCard(a) {
   return `<article class="card small" data-id="${a.id}">
     <h3>${esc(a.title)}</h3>
-    <div class="meta">${esc(a.company || '')} ${a.score ? '· ציון ' + a.score : ''}</div>
+    <div class="meta">${esc(a.company || a.brief_company || '')} ${a.score ? '· ציון ' + a.score : ''}</div>
+    ${brief(a)}
     ${safeUrl(a.link) ? `<a href="${esc(a.link)}" target="_blank" rel="noopener">לקישור</a>` : ''}
     <select data-act="stage">${STAGES.map(([k, l]) => `<option value="${k}" ${k === a.stage ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <input data-act="next" placeholder="צעד הבא" value="${esc(a.next_step || '')}">
@@ -163,6 +169,7 @@ function renderSources(raw) {
   const c = s.check || {};
   box.innerHTML = `
     <h3>בדיקת מקורות: <span class="${c.problems ? 'bad' : 'ok'}">${c.ok}/${c.total} שורות מאומתות${c.problems ? `, ${c.problems} בעייתיות` : ''}</span></h3>
+    ${brief({ ...s, brief_company: s.company })}
     ${s.summary_he ? `<p>${esc(s.summary_he)}</p>` : ''}
     ${list('מה שונה ולמה', s.changes_he)}${list('מה הושמט', s.omitted_he)}
     <details ${c.problems ? 'open' : ''}><summary>מקור לכל שורה</summary>
