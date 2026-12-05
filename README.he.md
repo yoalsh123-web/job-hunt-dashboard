@@ -29,3 +29,24 @@ npm start                     # http://127.0.0.1:3000
 ```bash
 ssh -L 3000:127.0.0.1:3000 ubuntu@<oracle-ip>   # ואז לפתוח http://localhost:3000
 ```
+
+## התקנה בשרת Oracle (ליד הבוט)
+```bash
+# 1. הדשבורד
+git clone https://github.com/yoalsh123-web/job-hunt-dashboard ~/job-hunt-dashboard
+cd ~/job-hunt-dashboard && npm ci && cp .env.example .env   # DATA_DIR=../job-bot/data, BRIDGE_DIR=../job-hunt-data
+
+# 2. deploy key ל-job-hunt-data (כתיבה)
+ssh-keygen -t ed25519 -N "" -f ~/.ssh/job_hunt_data
+cat ~/.ssh/job_hunt_data.pub   # להדביק ב-GitHub: job-hunt-data > Settings > Deploy keys > Allow write access
+cat >> ~/.ssh/config <<'CFG'
+Host github-data
+  HostName github.com
+  IdentityFile ~/.ssh/job_hunt_data
+CFG
+git clone git@github-data:yoalsh123-web/job-hunt-data.git ~/job-hunt-data
+git -C ~/job-hunt-data config user.name "job-hunt-server" && git -C ~/job-hunt-data config user.email "server@localhost"
+
+# 3. שירות
+sudo cp deploy/job-hunt-dashboard.service /etc/systemd/system/ && sudo systemctl enable --now job-hunt-dashboard
+```
