@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
+const { tailorCv } = require('./lib/tailor');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -63,6 +64,14 @@ db.exec(`
     created_at  TEXT NOT NULL DEFAULT (datetime('now'))
   );
 `);
+
+// מיגרציות קטנות לעמודות שנוספו אחרי הגרסה הראשונה
+function addColumn(table, col, type) {
+  if (!db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);
+}
+addColumn('cv_versions', 'notes', 'TEXT');
+addColumn('cv_versions', 'model', 'TEXT');
+addColumn('applications', 'description', 'TEXT');   // טקסט המשרה, להתאמת קו"ח למשרות שהוזנו ידנית
 
 const STAGES = ['to_apply', 'applied', 'screening', 'interview', 'offer', 'rejected', 'withdrawn'];
 
@@ -137,14 +146,14 @@ const routes = {
       return { id: Number(r.lastInsertRowid) };
     }
     if (!b.title) throw Object.assign(new Error('title required'), { code: 400 });
-    const r = db.prepare(`INSERT INTO applications (company, title, link, source) VALUES (?, ?, ?, 'manual')`)
-      .run(b.company || null, b.title, b.link || null);
+    const r = db.prepare(`INSERT INTO applications (company, title, link, description, source) VALUES (?, ?, ?, ?, 'manual')`)
+      .run(b.company || null, b.title, b.link || null, b.description || null);
     return { id: Number(r.lastInsertRowid) };
   },
 
   'PATCH /api/applications/:id': async (req, url, id) => {
     const b = await readBody(req);
-    const allowed = ['company', 'title', 'link', 'stage', 'cv_id', 'notes', 'next_step', 'next_date'];
+    const allowed = ['company', 'title', 'link', 'stage', 'cv_id', 'notes', 'next_step', 'next_date', 'description'];
     const sets = [], vals = [];
     for (const k of allowed) if (k in b) {
       if (k === 'stage' && !STAGES.includes(b.stage)) throw Object.assign(new Error('bad stage'), { code: 400 });
@@ -165,6 +174,30 @@ const routes = {
     const r = db.prepare('INSERT INTO cv_versions (label, job_id, content) VALUES (?, ?, ?)')
       .run(b.label || 'גרסה', b.job_id || null, b.content);
     return { id: Number(r.lastInsertRowid) };
+  },
+
+  // התאמת קו"ח: מתוך משרה בפיד (job_id), כרטיס מעקב (application_id) או טקסט חופשי (job_text)
+  'POST /api/cv/tailor': async req => {
+    const b = await readBody(req);
+    let jobText = b.job_text || '', jobId = b.job_id || null, title = b.title || 'משרה';
+    if (b.application_id) {
+      const a = db.prepare('SELECT * FROM applications WHERE id = ?').get(b.application_id);
+      if (!a) throw Object.assign(new Error('application not found'), { code: 404 });
+      jobId = a.job_id; title = [a.title, a.company].filter(Boolean).join(' – ');
+      jobText ||= a.description || '';
+    }
+    if (jobId && !jobText) {
+      const j = db.prepare('SELECT j.title, j.link, m.text FROM jobs j LEFT JOIN messages m ON m.id = j.message_id WHERE j.id = ?').get(jobId);
+      if (j) { jobText = [j.title, j.text, j.link].filter(Boolean).join('\n'); title = b.application_id ? title : (j.title || title); }
+    }
+    const kb = fs.existsSync(KB_PATH) ? fs.readFileSync(KB_PATH, 'utf8') : '';
+    const out = await tailorCv({ kb, jobText, lang: b.lang === 'he' ? 'he' : 'en' });
+    const label = `${title} · ${b.lang === 'he' ? 'HE' : 'EN'}`;
+    const r = db.prepare('INSERT INTO cv_versions (label, job_id, content, notes, model) VALUES (?, ?, ?, ?, ?)')
+      .run(label, jobId, out.cv, out.notes, out.model);
+    const id = Number(r.lastInsertRowid);
+    if (b.application_id) db.prepare("UPDATE applications SET cv_id = ?, updated_at = datetime('now') WHERE id = ?").run(id, b.application_id);
+    return { id, label, content: out.cv, notes: out.notes, model: out.model };
   },
 
   // מאגר הידע (Markdown) – המקור לכל התאמת קו"ח

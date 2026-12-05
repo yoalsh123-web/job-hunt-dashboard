@@ -54,6 +54,7 @@ async function loadFeed() {
       <div class="actions">
         ${safeUrl(j.link) ? `<a href="${esc(j.link)}" target="_blank" rel="noopener">לקישור</a>` : ''}
         <button data-act="track">להגשה</button>
+        <button data-act="tailor" class="ghost">קו״ח מותאם</button>
         <button data-act="reject" class="ghost">לא רלוונטי</button>
       </div>
     </article>`).join('') : '<p class="empty">אין משרות שעומדות בסינון.</p>';
@@ -65,6 +66,7 @@ $('#feedList').addEventListener('click', async e => {
   const b = e.target.closest('button[data-act]');
   if (!b) return;
   const id = Number(b.closest('.card').dataset.id);
+  if (b.dataset.act === 'tailor') return tailor({ job_id: id }, b);
   if (b.dataset.act === 'track') await api('/api/applications', { method: 'POST', body: { job_id: id } });
   if (b.dataset.act === 'reject') await api(`/api/jobs/${id}/reject`, { method: 'POST' });
   b.closest('.card').remove();
@@ -78,6 +80,10 @@ function appCard(a) {
     ${safeUrl(a.link) ? `<a href="${esc(a.link)}" target="_blank" rel="noopener">לקישור</a>` : ''}
     <select data-act="stage">${STAGES.map(([k, l]) => `<option value="${k}" ${k === a.stage ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <input data-act="next" placeholder="צעד הבא" value="${esc(a.next_step || '')}">
+    <div class="actions">
+      <button data-act="tailor" class="ghost">${a.cv_id ? 'קו״ח חדש' : 'קו״ח מותאם'}</button>
+      ${a.cv_id ? `<button data-act="opencv" data-cv="${a.cv_id}" class="ghost">פתח קו״ח</button>` : ''}
+    </div>
   </article>`;
 }
 async function loadBoard() {
@@ -94,6 +100,12 @@ document.addEventListener('change', async e => {
   if (el.dataset.act === 'stage') { await api(`/api/applications/${id}`, { method: 'PATCH', body: { stage: el.value } }); loadBoard(); }
   if (el.dataset.act === 'next') await api(`/api/applications/${id}`, { method: 'PATCH', body: { next_step: el.value } });
 });
+document.addEventListener('click', e => {
+  const b = e.target.closest('.card.small button[data-act]');
+  if (!b) return;
+  if (b.dataset.act === 'tailor') tailor({ application_id: Number(b.closest('.card').dataset.id) }, b);
+  if (b.dataset.act === 'opencv') openCv(b.dataset.cv);
+});
 $('#manualApp').onsubmit = async e => {
   e.preventDefault();
   await api('/api/applications', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) });
@@ -101,20 +113,74 @@ $('#manualApp').onsubmit = async e => {
 };
 
 // ---------- עורך קו"ח ----------
+// Markdown מינימלי: כותרות, בולטים, הדגשה, קישורים. הטקסט עובר escape לפני כל עיבוד.
+function md(src) {
+  const inline = t => esc(t)
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  let html = '', inList = false;
+  for (const line of String(src || '').split('\n')) {
+    const h = line.match(/^(#{1,3})\s+(.*)/), li = line.match(/^\s*[-*]\s+(.*)/);
+    if (!li && inList) { html += '</ul>'; inList = false; }
+    if (h) html += `<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`;
+    else if (li) { if (!inList) { html += '<ul>'; inList = true; } html += `<li>${inline(li[1])}</li>`; }
+    else if (line.trim()) html += `<p>${inline(line)}</p>`;
+  }
+  return html + (inList ? '</ul>' : '');
+}
+const hasHebrew = t => /[֐-׿]/.test((t || '').slice(0, 400));
+function renderPreview() {
+  const text = $('#cvContent').value;
+  $('#cvPreview').dir = hasHebrew(text) ? 'rtl' : 'ltr';
+  $('#cvPreview').innerHTML = md(text);
+}
+function showCv(v) {
+  $('#cvLabel').value = v.label || ''; $('#cvContent').value = v.content || '';
+  $('#cvNotes').hidden = !v.notes; $('#cvNotes').innerHTML = v.notes ? '<strong>הערות להגשה</strong>' + md(v.notes) : '';
+  renderPreview();
+}
 async function loadCv() {
   const [{ content }, versions] = await Promise.all([api('/api/knowledge-base'), api('/api/cv')]);
   $('#kb').textContent = content || 'מאגר הידע לא נמצא. שים את הקובץ ב-private/knowledge-base.md';
   $('#cvVersions').innerHTML = '<option value="">גרסאות שמורות</option>' +
     versions.map(v => `<option value="${v.id}">${esc(v.label)} · ${esc(v.created_at.slice(0, 10))}</option>`).join('');
 }
-$('#cvVersions').onchange = async e => {
-  if (!e.target.value) return;
-  const v = await api('/api/cv/' + e.target.value);
-  $('#cvLabel').value = v.label; $('#cvContent').value = v.content;
-};
+async function openCv(id) {
+  showCv(await api('/api/cv/' + id));
+  $('#tabs button[data-tab="cv"]').click();
+}
+// בקשת התאמה. source = { job_id } | { application_id } | { job_text }
+async function tailor(source, btn) {
+  const old = btn?.textContent;
+  if (btn) { btn.disabled = true; btn.textContent = 'מתאים…'; }
+  $('#cvStatus').textContent = 'מתאים קו״ח, זה לוקח עד דקה…';
+  try {
+    const v = await api('/api/cv/tailor', { method: 'POST', body: { ...source, lang: $('#cvLang').value } });
+    $('#tabs button[data-tab="cv"]').click();
+    showCv(v);
+    $('#cvStatus').textContent = `נוצר עם ${v.model} ונשמר כגרסה`;
+  } catch (e) {
+    $('#cvStatus').textContent = 'שגיאה: ' + e.message;
+    alertBox('ההתאמה נכשלה: ' + e.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = old; }
+  }
+}
+function alertBox(msg) {
+  const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg;
+  document.body.append(d); setTimeout(() => d.remove(), 6000);
+}
+$('#cvContent').addEventListener('input', renderPreview);
+$('#cvVersions').onchange = e => e.target.value && api('/api/cv/' + e.target.value).then(showCv);
 $('#saveCv').onclick = async () => {
   await api('/api/cv', { method: 'POST', body: { label: $('#cvLabel').value, content: $('#cvContent').value } });
-  loadCv();
+  loadCv(); alertBox('נשמר');
+};
+$('#tailorFree').onclick = e => $('#jobText').value.trim()
+  ? tailor({ job_text: $('#jobText').value }, e.target) : alertBox('הדבק טקסט משרה');
+$('#printCv').onclick = () => {
+  const old = document.title; document.title = $('#cvLabel').value || 'CV';
+  window.print(); document.title = old;
 };
 
 // ---------- חברות ----------

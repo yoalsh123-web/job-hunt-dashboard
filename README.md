@@ -20,7 +20,7 @@ WhatsApp groups ──► job-bot (Node, Baileys) ──► LLM scoring (0-100) 
 ```
 - **Job feed** – every post the bot classified as a job, filtered by score and field (PM, Data, AI, BI, Automation). One click moves it to the tracker or dismisses it.
 - **Application tracker** – kanban from *to apply* → *applied* → *screening* → *interview* → *offer*, with a next-step note per card.
-- **CV editor** – stores CV versions (Markdown) next to a personal knowledge base. Next: automatic per-job tailoring with the Claude API.
+- **One-click CV tailoring** – from any job in the feed or tracker, Claude writes a one-page CV from a personal knowledge base, using only facts it contains, in English or Hebrew. It also lists the gaps against the post. Edit, save as a version, print to PDF.
 - **Companies** – target list for the career-site scanner.
 
 | Feed | Tracker |
@@ -28,13 +28,15 @@ WhatsApp groups ──► job-bot (Node, Baileys) ──► LLM scoring (0-100) 
 | ![Feed](docs/feed.png) | ![Tracker](docs/tracker.png) |
 
 ## Design choices
-- **Zero dependencies.** Node 22's built-in `node:http` and `node:sqlite`, vanilla JS, no build step. Nothing to patch, nothing to break.
+- **One dependency.** Node 22's built-in `node:http` and `node:sqlite`, vanilla JS, no build step; the only package is the Anthropic SDK.
+- **Grounded generation.** The knowledge base is the single source of truth and is prompt-cached; the model is told to leave out anything it can't support and report it as a gap instead.
 - **One database.** The dashboard reads the bot's `jobs.db` directly (WAL mode) and adds its own `applications` and `cv_versions` tables, so there is no sync layer.
 - **Private by default.** Binds to `127.0.0.1` and is reached over an SSH tunnel; refuses to start on a public interface without a password. Personal files (knowledge base, CVs) live in a git-ignored `private/` folder, and a CI check blocks private files and secrets from ever being committed.
 
 ## Run locally
 ```bash
-cp .env.example .env
+cp .env.example .env   # add ANTHROPIC_API_KEY (or run `ant auth login`)
+npm install
 npm run seed     # demo data
 npm start        # http://127.0.0.1:3000
 ```
@@ -42,6 +44,6 @@ Requires Node ≥ 22.13.
 
 ## Roadmap
 - [x] Feed, tracker, CV versions, companies
-- [ ] Per-job CV tailoring (Claude API + knowledge base)
+- [x] Per-job CV tailoring (Claude API + knowledge base)
 - [ ] Career-site scanner (Workday / Greenhouse / Comeet APIs)
 - [ ] Learning center and LinkedIn post planner

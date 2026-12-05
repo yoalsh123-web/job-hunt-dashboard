@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <header>
+  <header class="no-print">
     <h1>מרכז חיפוש עבודה</h1>
     <nav id="tabs">
       <button data-tab="overview" class="active">סקירה</button>
@@ -47,26 +47,35 @@
         <input name="title" placeholder="תפקיד" required>
         <input name="company" placeholder="חברה">
         <input name="link" placeholder="קישור">
+        <textarea name="description" rows="1" placeholder="טקסט המשרה (להתאמת קו״ח)"></textarea>
         <button>הוספה ידנית</button>
       </form>
       <div id="board" class="board"></div>
     </section>
 
     <section id="cv" class="tab">
+      <div class="toolbar no-print">
+        <label>שפה
+          <select id="cvLang"><option value="en">English</option><option value="he">עברית</option></select>
+        </label>
+        <select id="cvVersions"></select>
+        <button id="printCv" class="ghost">הורדה כ־PDF</button>
+      </div>
       <div class="split">
-        <div>
-          <h2>מאגר ידע</h2>
-          <pre id="kb" class="kb"></pre>
+        <div class="no-print">
+          <h2>התאמה למשרה</h2>
+          <textarea id="jobText" rows="6" placeholder="הדבק כאן טקסט של משרה, או לחץ ״קו״ח מותאם״ על משרה בפיד או בלוח"></textarea>
+          <div class="toolbar"><button id="tailorFree">התאם קו״ח</button><span id="cvStatus" class="hint"></span></div>
+          <div id="cvNotes" class="notes" hidden></div>
+          <h2>עריכה</h2>
+          <input id="cvLabel" placeholder="שם הגרסה">
+          <textarea id="cvContent" rows="20" placeholder="קו״ח ב־Markdown"></textarea>
+          <div class="toolbar"><button id="saveCv">שמירה כגרסה חדשה</button></div>
+          <details><summary>מאגר הידע</summary><pre id="kb" class="kb"></pre></details>
         </div>
         <div>
-          <h2>גרסת קו״ח</h2>
-          <input id="cvLabel" placeholder="שם הגרסה, למשל: BI – חברה X">
-          <textarea id="cvContent" rows="24" placeholder="קו״ח ב-Markdown"></textarea>
-          <div class="toolbar">
-            <button id="saveCv">שמירת גרסה</button>
-            <select id="cvVersions"></select>
-          </div>
-          <p class="hint">התאמה אוטומטית לכל משרה תגיע בשלב הבא (Claude API מול מאגר הידע).</p>
+          <h2 class="no-print">תצוגה</h2>
+          <article id="cvPreview" class="cv-page"></article>
         </div>
       </div>
     </section>
