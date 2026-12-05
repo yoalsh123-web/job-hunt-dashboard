@@ -71,3 +71,6 @@ s2.adapters.fake = s.adapters.fake;
   assert.equal(dry.inserted.length, 3, 'dry run lists without DB');
   console.log('scanner tests: OK');
 })().catch(e => { console.error(e); process.exit(1); });
+// התאמה חלשה (תחום רק בתיאור, או בלי תחום) נשארת מתחת ל-60, כדי לא לדחוק משרות מהבוט מתור הקו"ח
+assert(ev('Marketing Student', 'Tel Aviv, Israel', 'You will work with data and SQL').score < 60, 'text-only field below 60');
+assert(ev('Office Student', 'Tel Aviv, Israel').score < 60, 'no field below 60');
