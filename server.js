@@ -1,0 +1,207 @@
+// שרת הדשבורד: בלי תלויות חיצוניות. node:http + node:sqlite.
+// קורא את jobs.db של הבוט (אותו DATA_DIR) ומוסיף טבלאות משלו למעקב הגשות וגרסאות קו"ח.
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { DatabaseSync } = require('node:sqlite');
+
+const PORT = Number(process.env.PORT || 3000);
+const HOST = process.env.HOST || '127.0.0.1';
+const DATA_DIR = path.resolve(process.env.DATA_DIR || './data');
+const USER = process.env.DASHBOARD_USER || 'yotan';
+const PASSWORD = process.env.DASHBOARD_PASSWORD || '';
+const KB_PATH = path.resolve(process.env.KNOWLEDGE_BASE || './private/knowledge-base.md');
+const COMPANIES_PATH = path.resolve(process.env.COMPANIES || './private/companies.json');
+const PUBLIC = path.join(__dirname, 'public');
+
+if (HOST !== '127.0.0.1' && HOST !== 'localhost' && !PASSWORD) {
+  console.error('DASHBOARD_PASSWORD חובה כשהשרת פתוח מחוץ ל-localhost');
+  process.exit(1);
+}
+
+// ---------- DB ----------
+fs.mkdirSync(DATA_DIR, { recursive: true });
+const db = new DatabaseSync(path.join(DATA_DIR, 'jobs.db'));
+db.exec(`
+  PRAGMA journal_mode = WAL;
+  PRAGMA busy_timeout = 5000;
+
+  -- טבלאות הבוט (נוצרות רק אם הדשבורד רץ לפני הבוט; הסכמה זהה ל-job-bot-v4/db.js)
+  CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, wa_id TEXT, group_name TEXT NOT NULL, text TEXT NOT NULL,
+    fingerprint TEXT NOT NULL, duplicate INTEGER NOT NULL DEFAULT 0, received_at TEXT NOT NULL DEFAULT (datetime('now')));
+  CREATE TABLE IF NOT EXISTS jobs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, message_id INTEGER REFERENCES messages(id), is_job INTEGER NOT NULL,
+    score INTEGER NOT NULL, title TEXT, location TEXT, scope TEXT, field TEXT, why TEXT, link TEXT, source TEXT,
+    model TEXT, status TEXT NOT NULL DEFAULT 'new', classified_at TEXT NOT NULL DEFAULT (datetime('now')), sent_at TEXT);
+
+  -- טבלאות הדשבורד
+  CREATE TABLE IF NOT EXISTS applications (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id      INTEGER REFERENCES jobs(id),       -- ריק אם המשרה הוזנה ידנית
+    company     TEXT,
+    title       TEXT NOT NULL,
+    link        TEXT,
+    source      TEXT,                              -- whatsapp | scanner | manual
+    stage       TEXT NOT NULL DEFAULT 'to_apply',  -- to_apply | applied | screening | interview | offer | rejected | withdrawn
+    cv_id       INTEGER REFERENCES cv_versions(id),
+    notes       TEXT,
+    next_step   TEXT,
+    next_date   TEXT,
+    applied_at  TEXT,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_app_job ON applications(job_id) WHERE job_id IS NOT NULL;
+
+  CREATE TABLE IF NOT EXISTS cv_versions (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    label       TEXT NOT NULL,
+    job_id      INTEGER REFERENCES jobs(id),
+    content     TEXT NOT NULL,                     -- Markdown
+    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+`);
+
+const STAGES = ['to_apply', 'applied', 'screening', 'interview', 'offer', 'rejected', 'withdrawn'];
+
+// ---------- helpers ----------
+function send(res, code, body, type = 'application/json; charset=utf-8') {
+  res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+  res.end(type.startsWith('application/json') ? JSON.stringify(body) : body);
+}
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let data = '';
+    req.on('data', c => { data += c; if (data.length > 1e6) req.destroy(); });
+    req.on('end', () => { try { resolve(data ? JSON.parse(data) : {}); } catch (e) { reject(e); } });
+  });
+}
+function authorized(req) {
+  if (!PASSWORD) return true; // localhost בלבד (נבדק בעלייה)
+  const h = req.headers.authorization || '';
+  if (!h.startsWith('Basic ')) return false;
+  const [u, p] = Buffer.from(h.slice(6), 'base64').toString().split(':');
+  const a = Buffer.from(`${u}:${p}`), b = Buffer.from(`${USER}:${PASSWORD}`);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+function readJsonFile(p, fallback) { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return fallback; } }
+
+// ---------- API ----------
+const routes = {
+  'GET /api/stats': () => db.prepare(`SELECT
+      (SELECT COUNT(*) FROM jobs WHERE is_job = 1 AND classified_at >= datetime('now','-1 day')) AS jobs_24h,
+      (SELECT COUNT(*) FROM jobs WHERE is_job = 1 AND status IN ('queued','sent','new') AND score >= 60) AS open_matches,
+      (SELECT COUNT(*) FROM applications WHERE stage = 'to_apply') AS to_apply,
+      (SELECT COUNT(*) FROM applications WHERE stage = 'applied' AND applied_at >= datetime('now','-7 day')) AS applied_7d,
+      (SELECT COUNT(*) FROM applications WHERE stage IN ('screening','interview')) AS in_process,
+      (SELECT COUNT(*) FROM applications WHERE stage = 'offer') AS offers`).get(),
+
+  // פיד משרות: מסונן לפי ציון מינימלי, ללא משרות שכבר נכנסו למעקב או נדחו
+  'GET /api/jobs': (req, url) => {
+    const min = Number(url.searchParams.get('min') ?? 60);
+    const field = url.searchParams.get('field') || '';
+    const showAll = url.searchParams.get('all') === '1';
+    return db.prepare(`
+      SELECT j.id, j.score, j.title, j.location, j.scope, j.field, j.why, j.link, j.source, j.status,
+             j.classified_at, m.group_name, m.text, a.id AS application_id, a.stage
+      FROM jobs j
+      LEFT JOIN messages m ON m.id = j.message_id
+      LEFT JOIN applications a ON a.job_id = j.id
+      WHERE j.is_job = 1 AND j.score >= ?
+        AND (? = '' OR j.field LIKE '%' || ? || '%')
+        AND (? = 1 OR (a.id IS NULL AND j.status <> 'rejected'))
+      ORDER BY j.classified_at DESC, j.score DESC
+      LIMIT 300`).all(min, field, field, showAll ? 1 : 0);
+  },
+
+  // דחייה מהירה מהפיד
+  'POST /api/jobs/:id/reject': (req, url, id) => {
+    db.prepare("UPDATE jobs SET status = 'rejected' WHERE id = ?").run(id);
+    return { ok: true };
+  },
+
+  'GET /api/applications': () => db.prepare(`
+      SELECT a.*, j.score FROM applications a LEFT JOIN jobs j ON j.id = a.job_id
+      ORDER BY CASE a.stage WHEN 'to_apply' THEN 0 ELSE 1 END, a.updated_at DESC`).all(),
+
+  // הוספה למעקב: מתוך משרה בפיד (job_id) או ידנית
+  'POST /api/applications': async req => {
+    const b = await readBody(req);
+    if (b.job_id) {
+      const j = db.prepare('SELECT * FROM jobs WHERE id = ?').get(b.job_id);
+      if (!j) throw Object.assign(new Error('job not found'), { code: 404 });
+      const r = db.prepare(`INSERT OR IGNORE INTO applications (job_id, company, title, link, source)
+                            VALUES (?, ?, ?, ?, ?)`).run(j.id, b.company || null, j.title || 'ללא כותרת', j.link, j.source || 'whatsapp');
+      return { id: Number(r.lastInsertRowid) };
+    }
+    if (!b.title) throw Object.assign(new Error('title required'), { code: 400 });
+    const r = db.prepare(`INSERT INTO applications (company, title, link, source) VALUES (?, ?, ?, 'manual')`)
+      .run(b.company || null, b.title, b.link || null);
+    return { id: Number(r.lastInsertRowid) };
+  },
+
+  'PATCH /api/applications/:id': async (req, url, id) => {
+    const b = await readBody(req);
+    const allowed = ['company', 'title', 'link', 'stage', 'cv_id', 'notes', 'next_step', 'next_date'];
+    const sets = [], vals = [];
+    for (const k of allowed) if (k in b) {
+      if (k === 'stage' && !STAGES.includes(b.stage)) throw Object.assign(new Error('bad stage'), { code: 400 });
+      sets.push(`${k} = ?`); vals.push(b[k]);
+    }
+    if (b.stage === 'applied') sets.push("applied_at = COALESCE(applied_at, datetime('now'))");
+    if (!sets.length) return { ok: true };
+    sets.push("updated_at = datetime('now')");
+    db.prepare(`UPDATE applications SET ${sets.join(', ')} WHERE id = ?`).run(...vals, id);
+    return { ok: true };
+  },
+
+  'GET /api/cv': () => db.prepare('SELECT id, label, job_id, created_at FROM cv_versions ORDER BY id DESC').all(),
+  'GET /api/cv/:id': (req, url, id) => db.prepare('SELECT * FROM cv_versions WHERE id = ?').get(id) || {},
+  'POST /api/cv': async req => {
+    const b = await readBody(req);
+    if (!b.content) throw Object.assign(new Error('content required'), { code: 400 });
+    const r = db.prepare('INSERT INTO cv_versions (label, job_id, content) VALUES (?, ?, ?)')
+      .run(b.label || 'גרסה', b.job_id || null, b.content);
+    return { id: Number(r.lastInsertRowid) };
+  },
+
+  // מאגר הידע (Markdown) – המקור לכל התאמת קו"ח
+  'GET /api/knowledge-base': () => ({ content: fs.existsSync(KB_PATH) ? fs.readFileSync(KB_PATH, 'utf8') : '' }),
+
+  'GET /api/companies': () => readJsonFile(COMPANIES_PATH, [])
+};
+
+function match(method, pathname) {
+  for (const key of Object.keys(routes)) {
+    const [m, pattern] = key.split(' ');
+    if (m !== method) continue;
+    const re = new RegExp('^' + pattern.replace(':id', '(\\d+)') + '$');
+    const hit = pathname.match(re);
+    if (hit) return { fn: routes[key], id: hit[1] ? Number(hit[1]) : undefined };
+  }
+  return null;
+}
+
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+
+http.createServer(async (req, res) => {
+  if (!authorized(req)) {
+    res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="job-hunt"' });
+    return res.end();
+  }
+  const url = new URL(req.url, 'http://x');
+  try {
+    if (url.pathname.startsWith('/api/')) {
+      const r = match(req.method, url.pathname);
+      if (!r) return send(res, 404, { error: 'not found' });
+      return send(res, 200, await r.fn(req, url, r.id));
+    }
+    const file = path.join(PUBLIC, url.pathname === '/' ? 'index.html' : path.normalize(url.pathname));
+    if (!file.startsWith(PUBLIC) || !fs.existsSync(file)) return send(res, 404, 'not found', 'text/plain');
+    send(res, 200, fs.readFileSync(file), MIME[path.extname(file)] || 'application/octet-stream');
+  } catch (e) {
+    send(res, e.code && Number.isInteger(e.code) ? e.code : 500, { error: e.message });
+  }
+}).listen(PORT, HOST, () => console.log(`Dashboard: http://${HOST}:${PORT}  (DB: ${DATA_DIR}/jobs.db)`));

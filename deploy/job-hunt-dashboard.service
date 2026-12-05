@@ -1,0 +1,14 @@
+[Unit]
+Description=Job hunt dashboard
+After=network.target job-bot.service
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/job-hunt-dashboard
+ExecStart=/usr/bin/node --env-file-if-exists=.env --disable-warning=ExperimentalWarning server.js
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

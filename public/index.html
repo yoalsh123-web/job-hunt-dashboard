@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>מרכז חיפוש עבודה</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <h1>מרכז חיפוש עבודה</h1>
+    <nav id="tabs">
+      <button data-tab="overview" class="active">סקירה</button>
+      <button data-tab="feed">פיד משרות</button>
+      <button data-tab="tracker">מעקב הגשות</button>
+      <button data-tab="cv">עורך קו״ח</button>
+      <button data-tab="companies">חברות</button>
+      <button data-tab="learn" disabled title="בהמשך">מרכז למידה</button>
+      <button data-tab="linkedin" disabled title="בהמשך">לינקדאין</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="overview" class="tab active">
+      <div class="kpis" id="kpis"></div>
+      <h2>להגיש היום</h2>
+      <div id="today"></div>
+    </section>
+
+    <section id="feed" class="tab">
+      <div class="toolbar">
+        <label>ציון מינימלי <input type="number" id="minScore" value="60" min="0" max="100" step="5"></label>
+        <label>תחום
+          <select id="fieldFilter">
+            <option value="">הכול</option>
+            <option>ניהול פרויקטים</option><option>דאטה</option><option>AI</option><option>BI</option><option>אוטומציות</option>
+          </select>
+        </label>
+        <button id="reloadFeed">רענון</button>
+      </div>
+      <div id="feedList" class="cards"></div>
+    </section>
+
+    <section id="tracker" class="tab">
+      <form id="manualApp" class="toolbar">
+        <input name="title" placeholder="תפקיד" required>
+        <input name="company" placeholder="חברה">
+        <input name="link" placeholder="קישור">
+        <button>הוספה ידנית</button>
+      </form>
+      <div id="board" class="board"></div>
+    </section>
+
+    <section id="cv" class="tab">
+      <div class="split">
+        <div>
+          <h2>מאגר ידע</h2>
+          <pre id="kb" class="kb"></pre>
+        </div>
+        <div>
+          <h2>גרסת קו״ח</h2>
+          <input id="cvLabel" placeholder="שם הגרסה, למשל: BI – חברה X">
+          <textarea id="cvContent" rows="24" placeholder="קו״ח ב-Markdown"></textarea>
+          <div class="toolbar">
+            <button id="saveCv">שמירת גרסה</button>
+            <select id="cvVersions"></select>
+          </div>
+          <p class="hint">התאמה אוטומטית לכל משרה תגיע בשלב הבא (Claude API מול מאגר הידע).</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="companies" class="tab">
+      <div id="companyList" class="table-wrap"></div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
