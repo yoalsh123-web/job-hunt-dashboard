@@ -1,0 +1,24 @@
+{
+  "_note": "מקורות לסורק אתרי הקריירה. רק פלטפורמות עם API ציבורי. verified=true נבדק מול ה-API ב-5.12.2026. חברה שסומנה include=false ב-private/companies.json מדולגת.",
+  "sources": [
+    { "name": "Similarweb",   "type": "greenhouse", "board": "similarweb",   "verified": true },
+    { "name": "AppsFlyer",    "type": "greenhouse", "board": "appsflyer",    "verified": true },
+    { "name": "Via",          "type": "greenhouse", "board": "via",          "verified": true },
+    { "name": "Wiz",          "type": "greenhouse", "board": "wizinc",       "verified": true },
+    { "name": "Riskified",    "type": "greenhouse", "board": "riskified",    "verified": true },
+    { "name": "Payoneer",     "type": "greenhouse", "board": "payoneer",     "verified": true },
+    { "name": "Gong",         "type": "greenhouse", "board": "gongio",       "verified": true },
+    { "name": "Cato Networks","type": "greenhouse", "board": "catonetworks", "verified": true },
+    { "name": "Taboola",      "type": "greenhouse", "board": "taboola",      "verified": true },
+
+    { "name": "Wix",          "type": "smartrecruiters", "company": "Wix2",      "verified": false },
+    { "name": "CyberArk",     "type": "smartrecruiters", "company": "Cyberark1", "verified": false },
+
+    { "name": "Fiverr",       "type": "comeet", "slug": "fiverr", "uid": "60.002", "verified": false },
+
+    { "name": "Nvidia",       "type": "workday", "host": "nvidia.wd5.myworkdayjobs.com",     "tenant": "nvidia",     "site": "NVIDIAExternalCareerSite", "verified": false },
+    { "name": "Intel",        "type": "workday", "host": "intel.wd1.myworkdayjobs.com",      "tenant": "intel",      "site": "External",                 "verified": false },
+    { "name": "Salesforce",   "type": "workday", "host": "salesforce.wd12.myworkdayjobs.com","tenant": "salesforce", "site": "External_Career_Site",     "verified": false },
+    { "name": "Dell Technologies", "type": "workday", "host": "dell.wd1.myworkdayjobs.com",  "tenant": "dell",       "site": "External",                 "verified": false }
+  ]
+}

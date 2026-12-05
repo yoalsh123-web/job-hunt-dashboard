@@ -1,0 +1,73 @@
+// בדיקות לסורק בלי רשת: סינון, דירוג, כפילויות והכנסה ל-DB (DB זמני בזיכרון)
+const assert = require('assert');
+const { DatabaseSync } = require('node:sqlite');
+const s = require('../lib/scanner');
+
+// --- סינון ודירוג ---
+const ev = (title, location, text = '') => s.evaluate({ title, location, text });
+let r = ev('Data Analyst - Student Position', 'Tel Aviv, Israel');
+assert(r.keep && r.score >= 80, 'data student TLV high: ' + JSON.stringify(r));
+r = ev('BizOps Junior Associate (Student Position)', 'Herzliya, Tel Aviv District, Israel');
+assert(r.keep && r.score >= 70 && r.fields.includes('ניהול פרויקטים'), 'bizops: ' + JSON.stringify(r));
+r = ev('Chip Design Student', 'Tel Aviv, Israel');
+assert(r.keep && r.score < 60, 'chip low: ' + r.score);
+r = ev('Software Engineer Student', 'Petah Tikva, Israel');
+assert(r.keep && r.score < 60, 'dev below threshold: ' + r.score);
+assert(!ev('Data Analyst Student', 'Yokneam, Israel').keep, 'yokneam out');
+assert(!ev('Data Analyst Student', 'Jerusalem, Israel').keep, 'jerusalem out');
+assert(!ev('Data Analyst Student', 'Berlin, Germany').keep, 'berlin out');
+assert(!ev('Senior Data Analyst', 'Tel Aviv, Israel').keep, 'not student');
+assert(!ev('Operations Manager, Via Student Transit', 'Tel Aviv').keep, 'student transit');
+assert(!ev('Internal Audit Manager', 'Tel Aviv').keep, 'internal is not intern');
+r = ev('Operations Associate', 'Tel Aviv-Yafo, Israel', 'This is a student position, 3 days a week. SQL is a plus.');
+assert(r.keep && r.score >= 60 && r.why.includes('לפי התיאור'), 'student from text: ' + JSON.stringify(r));
+r = ev('סטודנט/ית BI', 'רמת גן');
+assert(r.keep && r.fields.includes('BI'), 'hebrew BI');
+assert(ev('Data Student', 'Israel').keep, 'israel no city kept');
+assert.equal(s.htmlToText('&lt;p&gt;Hello &amp;amp; bye&lt;/p&gt;'), 'Hello & bye');
+
+// --- הכנסה ל-DB, כפילויות מול הבוט, וריצה שנייה בלי כפילויות ---
+const db = new DatabaseSync(':memory:');
+db.exec(`CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, wa_id TEXT, group_name TEXT NOT NULL, text TEXT NOT NULL, fingerprint TEXT NOT NULL, duplicate INTEGER NOT NULL DEFAULT 0, received_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE TABLE jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, message_id INTEGER, is_job INTEGER NOT NULL, score INTEGER NOT NULL, title TEXT, location TEXT, scope TEXT, field TEXT, why TEXT, link TEXT, source TEXT, model TEXT, status TEXT NOT NULL DEFAULT 'new', classified_at TEXT NOT NULL DEFAULT (datetime('now')), sent_at TEXT);`);
+// משרה שהבוט כבר קלט מווטסאפ, עם הקישור של Greenhouse
+const m = db.prepare("INSERT INTO messages (group_name, text, fingerprint) VALUES ('משרות הייטק', ?, 'x')").run('דרוש/ה סטודנט/ית דאטה ל-Similarweb! https://job-boards.greenhouse.io/similarweb/jobs/111111?gh_src=wa');
+db.prepare("INSERT INTO jobs (message_id, is_job, score, title, link, source) VALUES (?, 1, 80, 'סטודנט דאטה Similarweb', 'https://job-boards.greenhouse.io/similarweb/jobs/111111?gh_src=wa', 'whatsapp')").run(m.lastInsertRowid);
+
+const fake = [
+  { id: '111111', title: 'Data Analyst Student', location: 'Tel Aviv, Israel', url: 'https://job-boards.greenhouse.io/similarweb/jobs/111111', text: 'SQL' },
+  { id: '222222', title: 'BI Developer - Student Position', location: 'Tel Aviv, Israel', url: 'https://job-boards.greenhouse.io/similarweb/jobs/222222', text: 'Power BI' },
+  { id: '333333', title: 'Account Executive', location: 'New York, NY', url: 'https://x/333333' },
+  { id: '444444', title: 'Project Coordinator Student', location: '2 Locations', url: 'https://x/444444', detail: async () => ({ text: 'PMO', location: 'Ramat Gan, Israel' }) }
+];
+s.adapters.fake = async () => fake.map(j => ({ ...j }));
+const fs = require('fs'), os = require('os'), path = require('path');
+const tmp = path.join(os.tmpdir(), 'scanner-sources-test.json');
+fs.writeFileSync(tmp, JSON.stringify({ sources: [{ name: 'Similarweb', type: 'fake' }] }));
+process.env.SCANNER_SOURCES = tmp;
+delete require.cache[require.resolve('../lib/scanner')];
+const s2 = require('../lib/scanner');
+s2.adapters.fake = s.adapters.fake;
+
+(async () => {
+  const quiet = () => {};
+  const a = await s2.scan(db, { log: quiet });
+  assert.equal(a.inserted.length, 2, 'two inserted: ' + JSON.stringify(a.inserted));
+  assert.equal(a.duplicates, 1, 'one duplicate vs bot');
+  assert.equal(a.filtered, 1, 'one filtered');
+  const rows = db.prepare("SELECT j.*, m.text, m.group_name FROM jobs j JOIN messages m ON m.id = j.message_id WHERE j.source LIKE 'scanner:%'").all();
+  assert.equal(rows.length, 2);
+  assert(rows.every(x => x.is_job === 1 && x.scope === 'סטודנט' && x.model === 'rules' && x.group_name === 'סורק: Similarweb' && x.text.includes(x.link)));
+  assert(rows.some(x => x.location === 'Ramat Gan' || /ramat/i.test(x.location)), 'detail location used');
+  const b = await s2.scan(db, { log: quiet });
+  assert.equal(b.inserted.length + b.duplicates + b.filtered, 0, 'second run adds nothing');
+  // שהגשר רואה את משרות הסורק כמו משרות מהבוט
+  const bridge = require('../lib/bridge');
+  db.exec('CREATE TABLE cv_versions (id INTEGER PRIMARY KEY, job_id INTEGER, label TEXT, content TEXT)');
+  db.exec('CREATE TABLE applications (id INTEGER PRIMARY KEY, job_id INTEGER, title TEXT, company TEXT, link TEXT, description TEXT, cv_id INTEGER, stage TEXT)');
+  const pending = bridge.pendingItems(db);
+  assert(pending.some(p => /BI Developer/.test(p.title) && p.text.includes('Power BI')), 'bridge picks scanner job with text');
+  const dry = await s2.scan(new DatabaseSync(':memory:'), { dryRun: true, log: quiet });
+  assert.equal(dry.inserted.length, 3, 'dry run lists without DB');
+  console.log('scanner tests: OK');
+})().catch(e => { console.error(e); process.exit(1); });
