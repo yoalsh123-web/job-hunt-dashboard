@@ -11,7 +11,7 @@
     "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning server.js",
     "seed": "node --disable-warning=ExperimentalWarning scripts/seed-demo.js",
     "scan": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/scan.js",
-    "test": "node --disable-warning=ExperimentalWarning scripts/test-scanner.js"
+    "test": "node --disable-warning=ExperimentalWarning scripts/test-scanner.js && node --disable-warning=ExperimentalWarning scripts/test-bridge.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0"
