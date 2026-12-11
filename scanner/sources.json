@@ -15,6 +15,9 @@
     { "name": "CyberArk",     "type": "smartrecruiters", "company": "Cyberark1", "verified": false },
 
     { "name": "Fiverr",       "type": "comeet", "slug": "fiverr", "uid": "60.002", "verified": false },
+    { "name": "SolarEdge",    "type": "comeet", "slug": "SolarEdge", "uid": "71.00A", "verified": false },
+
+    { "name": "Extreme Networks", "type": "lever", "company": "extremenetworks", "verified": false },
 
     { "name": "Nvidia",       "type": "workday", "host": "nvidia.wd5.myworkdayjobs.com",     "tenant": "nvidia",     "site": "NVIDIAExternalCareerSite", "verified": false },
     { "name": "Intel",        "type": "workday", "host": "intel.wd1.myworkdayjobs.com",      "tenant": "intel",      "site": "External",                 "verified": false },

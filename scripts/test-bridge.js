@@ -1,0 +1,48 @@
+// בדיקות לגשר בלי git ובלי רשת: משרות שהמשימה מצאה (found/) והקו"ח שלהן (cvs/web-*)
+const assert = require('assert');
+const fs = require('fs'), os = require('os'), path = require('path');
+const { DatabaseSync } = require('node:sqlite');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bridge-test-'));
+process.env.BRIDGE_DIR = dir;
+const b = require('../lib/bridge');
+
+const db = new DatabaseSync(':memory:');
+db.exec(`CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, wa_id TEXT, group_name TEXT NOT NULL, text TEXT NOT NULL, fingerprint TEXT NOT NULL, duplicate INTEGER NOT NULL DEFAULT 0, received_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE TABLE jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, message_id INTEGER, is_job INTEGER NOT NULL, score INTEGER NOT NULL, title TEXT, location TEXT, scope TEXT, field TEXT, why TEXT, link TEXT, source TEXT, model TEXT, status TEXT NOT NULL DEFAULT 'new', classified_at TEXT NOT NULL DEFAULT (datetime('now')), sent_at TEXT);
+CREATE TABLE applications (id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER, company TEXT, title TEXT NOT NULL, link TEXT, source TEXT, stage TEXT NOT NULL DEFAULT 'to_apply', cv_id INTEGER, notes TEXT, next_step TEXT, next_date TEXT, applied_at TEXT, description TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE TABLE cv_versions (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT NOT NULL, job_id INTEGER, content TEXT NOT NULL, notes TEXT, model TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')));`);
+b.setup(db);
+
+// משרה שהבוט כבר קלט
+const m = db.prepare("INSERT INTO messages (group_name, text, fingerprint) VALUES ('g', 'x', 'x')").run();
+db.prepare("INSERT INTO jobs (message_id, is_job, score, title, link, source) VALUES (?, 1, 80, 'Data Student', 'https://example.com/jobs/1?utm=wa', 'whatsapp')").run(m.lastInsertRowid);
+
+fs.mkdirSync(path.join(dir, 'found')); fs.mkdirSync(path.join(dir, 'cvs'));
+const put = (f, o) => fs.writeFileSync(path.join(dir, f), typeof o === 'string' ? o : JSON.stringify(o));
+put('found/web-aaaaaa1.json', { company: 'RAD', title: 'BI Student', link: 'https://rad.example/career/bi', location: 'Tel Aviv', score: 82, field: 'BI', why: 'BI בכותרת', text: 'Power BI, SQL' });
+put('found/web-bbbbbb2.json', { company: 'Acme', title: 'Data Student', link: 'https://example.com/jobs/1', text: 'dup' });
+put('found/web-cccccc3.json', { company: 'NoLink', title: 'x' });
+put('found/BAD.json', { company: 'x', title: 'y', link: 'z' });
+put('cvs/web-aaaaaa1.md', '# Yotan\n- line\n===NOTES===\n- note');
+put('cvs/web-aaaaaa1.sources.json', { company: 'RAD', job_he: 'תפקיד BI', lines: [] });
+put('cvs/web-zzzzzz9.md', '# Yotan\n- orphan');   // אין לו משרה עדיין: מחכה
+
+assert.equal(b.importFound(db), 1, 'one new job inserted');
+const w = Object.fromEntries(db.prepare('SELECT key, decision, job_id FROM web_jobs').all().map(r => [r.key, r]));
+assert.equal(w['web-aaaaaa1'].decision, 'inserted');
+assert.equal(w['web-bbbbbb2'].decision, 'duplicate');
+assert.equal(w['web-bbbbbb2'].job_id, 1, 'duplicate linked to bot job');
+assert.equal(w['web-cccccc3'].decision, 'invalid');
+assert(!w.BAD, 'bad key ignored');
+const job = db.prepare('SELECT * FROM jobs WHERE id = ?').get(w['web-aaaaaa1'].job_id);
+assert.equal(job.source, 'web-task'); assert.equal(job.score, 82); assert.equal(job.title, 'BI Student – RAD');
+assert.equal(b.importFound(db), 0, 'second run: nothing new');
+
+assert.equal(b.importCvs(db), 1, 'web CV imported, orphan waits');
+const cv = db.prepare("SELECT * FROM cv_versions WHERE source_key = 'web-aaaaaa1'").get();
+assert.equal(cv.job_id, job.id);
+assert(db.prepare("SELECT 1 FROM job_briefs WHERE key = 'web-aaaaaa1' AND job_id = ?").get(job.id), 'brief linked');
+
+// משרות של המשימה לא חוזרות לתיבה (המשימה כבר מכינה להן קו"ח)
+assert(!b.pendingItems(db).some(i => i.key === `job-${job.id}`), 'web-task job not pending');
+console.log('bridge tests: OK');
