@@ -26,6 +26,24 @@ if (HOST !== '127.0.0.1' && HOST !== 'localhost' && !PASSWORD) {
 // ---------- DB ----------
 fs.mkdirSync(DATA_DIR, { recursive: true });
 const db = new DatabaseSync(path.join(DATA_DIR, 'jobs.db'));
+
+// תקלות של בוט הווטסאפ, מתוך טבלת events שהבוט כותב. מחליף את ההתראות שהיו בהודעת הערב בווטסאפ.
+function botProblems() {
+  const out = [];
+  try {
+    // ה-DB שומר בשעון UTC, מציגים בשעון ישראל
+    const il = at => new Date(at + 'Z').toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    for (const e of db.prepare(`SELECT detail, at FROM events WHERE kind = 'issue' AND at >= datetime('now','-1 day') ORDER BY at DESC LIMIT 5`).all())
+      out.push(`בוט (${il(e.at)}): ${e.detail}`);
+    const last = db.prepare(`SELECT kind, at FROM events WHERE kind IN ('connected','disconnected','logged_out','replaced') ORDER BY id DESC LIMIT 1`).get();
+    if (last && last.kind !== 'connected' && Date.now() - Date.parse(last.at + 'Z') > 5 * 60_000)
+      out.push(last.kind === 'logged_out' ? 'הבוט נותק מווטסאפ וצריך לקשר אותו מחדש' : `הבוט מנותק מווטסאפ מאז ${il(last.at)}`);
+    const msg = db.prepare(`SELECT MAX(received_at) AS at FROM messages`).get();
+    if (msg?.at && Date.now() - Date.parse(msg.at + 'Z') > 12 * 3600_000)
+      out.push(`הבוט לא קרא אף הודעה מאז ${il(msg.at)}. אולי הוא כבוי או שהמחשב נרדם`);
+  } catch { /* אין עדיין טבלאות של הבוט */ }
+  return out;
+}
 db.exec(`
   PRAGMA journal_mode = WAL;
   PRAGMA busy_timeout = 5000;
@@ -230,7 +248,7 @@ const routes = {
     const bad = db.prepare(`SELECT id, label, sources FROM cv_versions WHERE sources IS NOT NULL AND created_at >= datetime('now','-7 day')`).all()
       .map(v => ({ ...v, s: JSON.parse(v.sources) })).filter(v => v.s.error || v.s.check?.problems)
       .map(v => `בקו״ח ״${v.label}״ ${v.s.error ? v.s.error : v.s.check.problems + ' שורות לא מאומתות מול מאגר הידע'}`);
-    return { ...bridge.state, problems: [...bridge.problems(), ...scanner.problems(), ...bad] };
+    return { ...bridge.state, problems: [...botProblems(), ...bridge.problems(), ...scanner.problems(), ...bad] };
   },
   'POST /api/bridge/sync': async () => { await bridge.sync(db); return { ...bridge.state, problems: bridge.problems() }; },
 
