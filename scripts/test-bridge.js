@@ -45,4 +45,12 @@ assert(db.prepare("SELECT 1 FROM job_briefs WHERE key = 'web-aaaaaa1' AND job_id
 
 // משרות של המשימה לא חוזרות לתיבה (המשימה כבר מכינה להן קו"ח)
 assert(!b.pendingItems(db).some(i => i.key === `job-${job.id}`), 'web-task job not pending');
+// בלי עמודת page_text (בסיס נתונים ישן): אין שדה page
+assert(!b.pendingItems(db).some(i => 'page' in i), 'no page field without column');
+// עם טקסט דף המשרה שהבוט קרא: עובר לתיבה כדי שהמשימה תעבוד מול המודעה המלאה
+db.exec('ALTER TABLE jobs ADD COLUMN page_text TEXT; ALTER TABLE jobs ADD COLUMN page_url TEXT');
+db.prepare("UPDATE jobs SET page_text = 'Full post: student, 2 days a week' WHERE id = 1").run();
+const p1 = b.pendingItems(db).find(i => i.key === 'job-1');
+assert.equal(p1.page, 'Full post: student, 2 days a week');
+assert.equal(p1.page_url, 'https://example.com/jobs/1?utm=wa', 'page_url falls back to link');
 console.log('bridge tests: OK');
