@@ -18,7 +18,10 @@ process.stdin.on('data', chunk => {
   if (!/[\r\n]/.test(token)) return;
   process.stdin.setRawMode(false);
   token = token.replace(/\x1b\[20[01]~/g, '').trim();
-  if (!/^sk-ant-[\w-]{20,}$/.test(token)) { console.log('\nThat does not look like the token (it starts with sk-ant-). Nothing was saved.'); process.exit(1); }
+  // הדבקה כפולה: אין חיווי על המסך, אז קל להדביק פעמיים. שני עותקים זהים נשמרים כאחד
+  const half = token.slice(0, token.length / 2);
+  if (half + half === token) token = half;
+  if (!/^sk-ant-(?!.*sk-ant-)[\w-]{20,}$/.test(token)) { console.log('\nThat does not look like the token (one token that starts with sk-ant-). Nothing was saved.'); process.exit(1); }
   const old = fs.existsSync(ENV) ? fs.readFileSync(ENV, 'utf8').split('\n').filter(l => !/^CV_TASK_(ID|TOKEN)=/.test(l)).join('\n').trimEnd() + '\n' : '';
   fs.writeFileSync(ENV, `${old}CV_TASK_ID=${id}\nCV_TASK_TOKEN=${token}\n`, { mode: 0o600 });
   console.log('\nSAVED');

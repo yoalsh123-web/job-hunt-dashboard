@@ -71,7 +71,8 @@ function jobDate(j) {
 // ---------- משרות: רשימה לצד משרה פתוחה ----------
 let jobs = [], selected = null, reading = false;   // reading: בטלפון מוצגת המשרה במקום הרשימה
 const orders = new Map();                          // מצב הזמנות קו"ח, כדי שהכפתור יישאר נכון גם אחרי ציור מחדש
-const cvLabel = (key, cvId) => cvId ? 'פתח קו״ח' : orders.get(key) || 'הזמן קו״ח';
+const cvLabel = (key, cvId) => cvId ? 'פתח קו״ח' : ORDER_LABEL[orders.get(key)?.status] || 'הזמן קו״ח';
+const orderNote = (key, cvId) => `<p class="ordernote" role="status" data-order="${key}">${cvId ? '' : esc(orders.get(key)?.text || '')}</p>`;
 const join = arr => arr.filter(Boolean).map(x => `<bdi>${esc(x)}</bdi>`).join(' · ');
 
 function jobRow(j) {
@@ -115,6 +116,7 @@ function renderDetail() {
       ${safeUrl(j.link) ? `<a class="ghost btn" href="${esc(j.link)}" target="_blank" rel="noopener">למודעה המקורית</a>` : ''}
       <button data-act="reject" class="ghost quiet">לא רלוונטי</button>
     </div>
+    ${orderNote('job-' + j.id, j.cv_id)}
     <dl class="facts"><div><dt>התאמה</dt><dd>${j.score} מתוך 100</dd></div>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd><bdi>${esc(v)}</bdi></dd></div>`).join('')}</dl>
     ${j.why ? `<h4>למה היא מתאימה</h4><p>${esc(j.why)}</p>` : ''}
     ${j.job_he ? `<h4>על המשרה</h4><p>${esc(j.job_he)}</p>` : ''}
@@ -174,6 +176,7 @@ $('#jobDetail').addEventListener('click', async e => {
 
 // ---------- מעקב הגשות ----------
 function appCard(a) {
+  const key = a.job_id ? 'job-' + a.job_id : 'app-' + a.id;
   return `<article class="app" data-id="${a.id}">
     <h4><bdi>${esc(a.title)}</bdi></h4>
     <div class="meta">${join([a.company || a.brief_company, a.score ? 'ציון ' + a.score : ''])}</div>
@@ -182,9 +185,10 @@ function appCard(a) {
     <label>שלב <select data-act="stage">${STAGES.map(([k, l]) => `<option value="${k}" ${k === a.stage ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label>צעד הבא <input data-act="next" value="${esc(a.next_step || '')}"></label>
     <div class="actions">
-      <button data-act="tailor" class="ghost">${cvLabel(a.job_id ? 'job-' + a.job_id : 'app-' + a.id, a.cv_id)}</button>
+      <button data-act="tailor" class="ghost">${cvLabel(key, a.cv_id)}</button>
       ${safeUrl(a.link) ? `<a href="${esc(a.link)}" target="_blank" rel="noopener">למודעה</a>` : ''}
     </div>
+    ${orderNote(key, a.cv_id)}
   </article>`;
 }
 async function loadBoard() {
@@ -293,22 +297,30 @@ const ORDER_TEXT = {
   needs_text: () => 'אין טקסט משרה בכרטיס. הדבק אותו בעורך הקו״ח',
   disabled: () => 'הגשר למשימה כבוי בדשבורד הזה'
 };
+const ORDER_LABEL = { running: 'בהכנה…', queued: 'בתור לבוקר', ready: 'פתח קו״ח' };
+// שומר את מצב ההזמנה ומציג אותו קבוע מתחת לכפתור
+function setOrder(key, r, btn) {
+  const text = r.status === 'ready' ? 'הקו״ח מוכנים. לחץ ״פתח קו״ח״' : ORDER_TEXT[r.status](r);
+  orders.set(key, { status: r.status, text });
+  btn.textContent = ORDER_LABEL[r.status] || 'הזמן קו״ח';
+  if (key === 'job-' + selected) renderDetail();
+  document.querySelectorAll(`[data-order="${key}"]`).forEach(el => {
+    el.textContent = text;
+    const b = el.parentElement.querySelector('[data-act=tailor]');
+    if (b) b.textContent = btn.textContent;
+  });
+  return text;
+}
 async function requestCv(source, btn) {
+  const key = source.job_id ? 'job-' + source.job_id : btn.closest('.app').querySelector('[data-order]').dataset.order;
   btn.disabled = true;
   try {
     const r = await api('/api/cv/request', { method: 'POST', body: source });
     if (r.status === 'ready') return await openCv(r.cv_id);
-    alertBox(ORDER_TEXT[r.status](r));
-    setOrder(r.key, r.status, btn);
-    if (r.status === 'running') watchOrder(r.key, btn);
+    setOrder(key, r, btn);
+    if (r.status === 'running') watchOrder(key, btn);
   } catch (e) { alertBox('ההזמנה נכשלה: ' + e.message); }
   finally { btn.disabled = false; }
-}
-const ORDER_LABEL = { running: 'בהכנה…', queued: 'בתור לבוקר', ready: 'פתח קו״ח' };
-function setOrder(key, status, btn) {
-  if (key && ORDER_LABEL[status]) orders.set(key, ORDER_LABEL[status]); else orders.delete(key);
-  btn.textContent = ORDER_LABEL[status] || 'הזמן קו״ח';
-  if (key === 'job-' + selected) renderDetail();
 }
 const watching = new Set();
 async function watchOrder(key, btn) {
@@ -318,8 +330,8 @@ async function watchOrder(key, btn) {
     await new Promise(r => setTimeout(r, 20_000));
     const r = await api('/api/cv/request?key=' + encodeURIComponent(key)).catch(() => ({ status: 'running' }));
     if (r.status === 'running') continue;
-    watching.delete(key); setOrder(key, r.status, btn);
-    return alertBox(r.status === 'ready' ? 'הקו״ח מוכנים. לחץ ״פתח קו״ח״' : ORDER_TEXT[r.status](r));
+    watching.delete(key);
+    return alertBox(setOrder(key, r, btn));
   }
 }
 // הודעה קצרה בתחתית המסך. action = [שם הכפתור, פעולה], למשל ביטול

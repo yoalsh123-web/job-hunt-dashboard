@@ -91,6 +91,9 @@ pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; font
 .detail h4 { margin:22px 0 4px; font-size:16px; font-weight:600; }
 .detail p { margin:0; }
 .detail .actions { margin:18px 0; }
+.ordernote { margin:0 0 18px; padding:9px 14px; border-radius:8px; background:var(--pick); }
+.ordernote:empty { display:none; }
+.app .ordernote { margin:10px 0 0; font-size:15px; }
 .back { display:none; }
 .date { font-size:15px; font-weight:500; }
 .facts { display:flex; flex-wrap:wrap; gap:12px 32px; margin:0; }
