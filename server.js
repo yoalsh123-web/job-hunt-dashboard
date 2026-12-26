@@ -144,7 +144,8 @@ const routes = {
     return db.prepare(`
       SELECT j.id, j.score, j.title, j.location, j.scope, j.field, j.why, j.link, j.source, j.status,
              j.classified_at, m.group_name, m.text, a.id AS application_id, a.stage,
-             b.company AS brief_company, b.job_he, b.company_he
+             b.company AS brief_company, b.job_he, b.company_he,
+             (SELECT MAX(c.id) FROM cv_versions c WHERE c.job_id = j.id) AS cv_id
       FROM jobs j
       LEFT JOIN messages m ON m.id = j.message_id
       LEFT JOIN applications a ON a.job_id = j.id
@@ -208,6 +209,22 @@ const routes = {
       .run(b.label || 'גרסה', b.job_id || null, b.content);
     return { id: Number(r.lastInsertRowid) };
   },
+
+  // הזמנת קו"ח בלי API: פותח קו"ח קיים, מסביר דילוג, או מפעיל את משימת Claude (ובלי טוקן: תור למשימת הבוקר)
+  'POST /api/cv/request': async req => {
+    const b = await readBody(req);
+    let key = `job-${Number(b.job_id)}`;
+    if (b.application_id) {
+      const a = db.prepare('SELECT * FROM applications WHERE id = ?').get(b.application_id);
+      if (!a) throw Object.assign(new Error('application not found'), { code: 404 });
+      if (a.cv_id) return { status: 'ready', cv_id: a.cv_id };
+      if (!a.job_id && !a.description) return { status: 'needs_text' };
+      key = a.job_id ? `job-${a.job_id}` : `app-${a.id}`;
+    }
+    if (key.startsWith('job-') && !db.prepare('SELECT 1 FROM jobs WHERE id = ?').get(Number(key.slice(4)))) throw Object.assign(new Error('job not found'), { code: 404 });
+    return { key, ...bridge.requestCv(db, key) };
+  },
+  'GET /api/cv/request': (req, url) => bridge.orderStatus(db, String(url.searchParams.get('key') || '')),
 
   // התאמת קו"ח: מתוך משרה בפיד (job_id), כרטיס מעקב (application_id) או טקסט חופשי (job_text)
   'POST /api/cv/tailor': async req => {
