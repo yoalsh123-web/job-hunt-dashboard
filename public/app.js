@@ -25,8 +25,25 @@ $('#tabs').addEventListener('click', e => {
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.id === b.dataset.tab));
   history.replaceState(null, '', '#' + b.dataset.tab);
   window.scrollTo(0, 0);
-  loaders[b.dataset.tab]?.();
+  show(b.dataset.tab);
 });
+// טוען לשונית. אם השרת עסוק או עולה, אומרים את זה ומנסים שוב, במקום להשאיר דף ריק שנראה כמו "אין משרות".
+let showing = 0;
+async function show(tab) {
+  const mine = ++showing, note = $('#loading'), say = t => { if (mine === showing) { note.textContent = t; note.hidden = !t; } };
+  say('');
+  const slow = setTimeout(() => say('טוען נתונים מהשרת…'), 800), busy = setTimeout(() => say('השרת עסוק כרגע. הנתונים יופיעו כשיתפנה, אין צורך לרענן.'), 8000);
+  for (let tries = 0; mine === showing; tries++) {
+    try { await loaders[tab]?.(); break; }
+    catch (e) {
+      if (!(e instanceof TypeError) || tries >= 40) { clearTimeout(slow); clearTimeout(busy); say('הטעינה נכשלה: ' + e.message); return; }
+      clearTimeout(slow); clearTimeout(busy);
+      say('אין חיבור לשרת. מנסה שוב כל כמה שניות. אם זה נמשך, סגור ופתח את האפליקציה.');
+      await new Promise(r => setTimeout(r, 4000));
+    }
+  }
+  clearTimeout(slow); clearTimeout(busy); say('');
+}
 
 // ---------- סקירה ----------
 async function loadOverview() {
