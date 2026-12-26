@@ -86,6 +86,11 @@ db.exec('ALTER TABLE applications ADD COLUMN removed INTEGER NOT NULL DEFAULT 0;
 c.sweep(db);
 assert.equal(row(3).dup_of, 4); assert.equal(row(4).dup_of, null);
 
+// מודעה שהשתנתה לא נשארת עם הפירוק הישן
+db.prepare("UPDATE jobs SET title = 'Data Engineer Student – Demo' WHERE id = 5").run(); db.prepare("UPDATE jobs SET location = 'Petah Tikva' WHERE id = 5").run();
+c.sweep(db, { force: true });
+assert.equal(row(5).dup_of ?? row(6).dup_of, row(5).dup_of ? 6 : 5, 'changed job is compared again');
+
 // ---------- ניקוי כותרות ----------
 const { cleanTitle } = require('../lib/company');
 for (const [a, b] of [['Security Research Internship Opportunities Israel, Tel Aviv, Herzliya Posted 11 days ago', 'Security Research Internship Opportunities'],
