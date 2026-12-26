@@ -20,6 +20,7 @@ const loaders = { overview: loadOverview, feed: loadFeed, tracker: loadBoard, cv
 $('#tabs').addEventListener('click', e => {
   const b = e.target.closest('button[data-tab]');
   if (!b || b.disabled) return;
+  movePill(b);
   document.querySelectorAll('#tabs button').forEach(x => { x.classList.toggle('active', x === b); x === b ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'); });
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.id === b.dataset.tab));
   history.replaceState(null, '', '#' + b.dataset.tab);
@@ -31,10 +32,14 @@ $('#tabs').addEventListener('click', e => {
 async function loadOverview() {
   const s = await api('/api/stats');
   const kpis = [
-    ['משרות ב־24 שעות', s.jobs_24h], ['התאמות פתוחות', s.open_matches], ['ממתינות להגשה', s.to_apply],
-    ['הוגשו השבוע', s.applied_7d], ['בתהליך', s.in_process], ['הצעות', s.offers]
+    ['ממתינות להגשה', s.to_apply], ['הוגשו השבוע', s.applied_7d], ['בתהליך', s.in_process], ['הצעות', s.offers]
   ];
   $('#kpis').innerHTML = kpis.map(([l, v]) => `<div><dt>${l}</dt><dd>${v ?? 0}</dd></div>`).join('');
+  $('#kpis').querySelectorAll('dd').forEach((el, i) => countUp(el, 'kpi' + i, 300 + i * 80));
+  $('#heroNum').textContent = s.open_matches; countUp($('#heroNum'), 'hero', 150);
+  $('#heroText').textContent = s.open_matches === 1 ? 'משרה פתוחה מתאימה לך' : 'משרות פתוחות מתאימות לך';
+  $('#heroSub').textContent = `ביממה האחרונה נקראו ${s.jobs_24h} משרות. לכאן מגיעות רק משרות סטודנט, בלי משרות מלאות ובלי כפילויות.`;
+  startFlow($('#flow'), s.jobs_24h, s.open_matches);
   const apps = (await api('/api/applications')).filter(a => a.stage === 'to_apply');
   $('#today').innerHTML = apps.length
     ? apps.map(appCard).join('')
@@ -43,11 +48,12 @@ async function loadOverview() {
   const top = jobs.filter(j => jobDate(j).age <= 7).sort((a, b) => b.score - a.score).slice(0, 6);
   $('#topJobs').innerHTML = top.length ? top.map(jobRow).join('') : '<p class="empty">אין משרות חדשות מהשבוע האחרון.</p>';
 }
+$('#heroGo').onclick = () => $('#tabs button[data-tab="feed"]').click();
 $('#topJobs').addEventListener('click', e => {
   const row = e.target.closest('.jobrow');
   if (!row) return;
   selected = Number(row.dataset.id); reading = true;
-  $('#ageFilter').value = ''; $('#fieldFilter').value = ''; $('#minScore').value = 60;
+  $('#hiddenFilter').value = ''; $('#ageFilter').value = ''; $('#fieldFilter').value = ''; $('#minScore').value = 60;
   $('#tabs button[data-tab="feed"]').click();
 });
 
@@ -69,10 +75,11 @@ function jobDate(j) {
 }
 
 // ---------- משרות: רשימה לצד משרה פתוחה ----------
+let shown = null;
 let jobs = [], selected = null, reading = false;   // reading: בטלפון מוצגת המשרה במקום הרשימה
 const orders = new Map();                          // מצב הזמנות קו"ח, כדי שהכפתור יישאר נכון גם אחרי ציור מחדש
 const cvLabel = (key, cvId) => cvId ? 'פתח קו״ח' : ORDER_LABEL[orders.get(key)?.status] || 'הזמן קו״ח';
-const orderNote = (key, cvId) => `<p class="ordernote" role="status" data-order="${key}">${cvId ? '' : esc(orders.get(key)?.text || '')}</p>`;
+const orderNote = (key, cvId) => `<p class="ordernote${!cvId && orders.get(key)?.status === 'running' ? ' working' : ''}" role="status" data-order="${key}">${cvId ? '' : esc(orders.get(key)?.text || '')}</p>`;
 const join = arr => arr.filter(Boolean).map(x => `<bdi>${esc(x)}</bdi>`).join(' · ');
 
 function jobRow(j) {
@@ -81,7 +88,7 @@ function jobRow(j) {
     <span class="score${j.score >= 80 ? ' high' : ''}" title="ציון התאמה מתוך 100">${j.score}</span>
     <span class="name"><bdi>${esc(j.title || 'ללא כותרת')}</bdi></span>
     <span class="when">${d.ago}</span>
-    <span class="meta">${join([j.brief_company, j.location, j.field])}</span></button>`;
+    <span class="meta">${join([j.hidden, j.brief_company, j.location, j.field])}</span></button>`;
 }
 const AGES = [['מהשבוע האחרון', 7], ['מהחודש האחרון', OLD_DAYS], ['ישנות מחודש, כנראה פחות רלוונטיות', Infinity]];
 function visibleJobs() {
@@ -102,14 +109,17 @@ function renderFeed() {
 }
 function renderDetail() {
   const j = jobs.find(x => x.id === selected), box = $('#jobDetail');
+  box.classList.toggle('fresh', shown !== selected); shown = selected;   // אנימציית כניסה רק כשעוברים משרה
   $('#feed').classList.toggle('reading', reading && !!j);
   box.hidden = !j;
   if (!j) return;
-  const facts = [['חברה', j.brief_company], ['מיקום', j.location], ['היקף', j.scope], ['תחום', j.field], ['מקור', j.group_name || j.source]].filter(f => f[1]);
+  const scope = { part: 'חלקי', full: 'מלא' }[j.workload] || 'לא צוין במודעה, כדאי לשאול';
+  const facts = [['חברה', j.brief_company], ['מיקום', j.location], ['היקף', scope], ['תחום', j.field], ['מקור', j.group_name || j.source]].filter(f => f[1]);
   box.innerHTML = `
     <button class="ghost back" data-act="back">חזרה לרשימה</button>
-    <h3><bdi>${esc(j.title || 'ללא כותרת')}</bdi></h3>
-    ${jobDate(j).html}
+    <div class="lead">${scoreRing(j.score)}<div><h3><bdi>${esc(j.title || 'ללא כותרת')}</bdi></h3>${jobDate(j).html}</div></div>
+    ${j.hidden ? `<p class="flag">הוסתרה מהרשימה: ${esc(j.hidden)}. <button data-act="keep" class="ghost">הצג בכל זאת</button></p>` : ''}
+    ${j.similar ? `<p class="flag">דומה למשרה אחרת${j.similar.stage ? ' שכבר במעקב' : j.similar.status === 'rejected' ? ' שכבר סימנת כלא רלוונטית' : ''}, ואולי זו אותה אחת: ${safeUrl(j.similar.link) ? `<a href="${esc(j.similar.link)}" target="_blank" rel="noopener"><bdi>${esc(j.similar.title)}</bdi></a>` : `<bdi>${esc(j.similar.title)}</bdi>`}</p>` : ''}
     <div class="actions">
       <button data-act="track">הוספה להגשה</button>
       <button data-act="tailor" class="ghost">${cvLabel('job-' + j.id, j.cv_id)}</button>
@@ -117,21 +127,25 @@ function renderDetail() {
       <button data-act="reject" class="ghost quiet">לא רלוונטי</button>
     </div>
     ${orderNote('job-' + j.id, j.cv_id)}
-    <dl class="facts"><div><dt>התאמה</dt><dd>${j.score} מתוך 100</dd></div>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd><bdi>${esc(v)}</bdi></dd></div>`).join('')}</dl>
+    <dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd><bdi>${esc(v)}</bdi></dd></div>`).join('')}</dl>
+    ${j.evidence ? `<h4>מה כתוב על ההיקף</h4><p>״<bdi>${esc(j.evidence)}</bdi>״</p>` : ''}
     ${j.why ? `<h4>למה היא מתאימה</h4><p>${esc(j.why)}</p>` : ''}
     ${j.job_he ? `<h4>על המשרה</h4><p>${esc(j.job_he)}</p>` : ''}
     ${j.company_he ? `<h4>על החברה</h4><p>${esc(j.company_he)}</p>` : ''}
+    ${j.copies?.length ? `<h4>אותה משרה פורסמה גם כאן</h4><ul class="copies">${j.copies.map(c => `<li>${safeUrl(c.link) ? `<a href="${esc(c.link)}" target="_blank" rel="noopener"><bdi>${esc(c.place)}</bdi></a>` : `<bdi>${esc(c.place)}</bdi>`}</li>`).join('')}</ul>` : ''}
     <h4>ההודעה המקורית</h4><pre dir="auto">${esc(j.text)}</pre>`;
 }
 async function loadFeed() {
-  jobs = await api('/api/jobs?' + new URLSearchParams({ min: $('#minScore').value, field: $('#fieldFilter').value }));
+  jobs = await api('/api/jobs?' + new URLSearchParams({ min: $('#minScore').value, field: $('#fieldFilter').value, hidden: $('#hiddenFilter').value }));
   renderFeed();
+  enter($('#feedList'));
   if (!matchMedia('(max-width: 900px)').matches) $('#feedList .jobrow[aria-current]')?.scrollIntoView({ block: 'nearest' });
 }
 $('#reloadFeed').onclick = loadFeed;
 $('#minScore').onchange = loadFeed;
 $('#fieldFilter').onchange = loadFeed;
 $('#ageFilter').onchange = renderFeed;
+$('#hiddenFilter').onchange = loadFeed;
 $('#feedList').addEventListener('click', e => {
   const row = e.target.closest('.jobrow');
   if (!row) return;
@@ -143,7 +157,8 @@ $('#feedList').addEventListener('click', e => {
   else $('#jobDetail').scrollTop = 0;
 });
 // מוציא משרה מהרשימה ועובר לבאה בתור
-function dropJob(id) {
+async function dropJob(id, dir) {
+  await slideOut($(`#feedList .jobrow[data-id="${id}"]`), dir);
   const list = visibleJobs(), i = list.findIndex(j => j.id === id);
   selected = (list[i + 1] || list[i - 1])?.id ?? null;
   jobs = jobs.filter(j => j.id !== id);
@@ -161,11 +176,15 @@ $('#jobDetail').addEventListener('click', async e => {
   try {
     if (b.dataset.act === 'track') {
       await api('/api/applications', { method: 'POST', body: { job_id: id } });
-      dropJob(id); alertBox('המשרה נוספה למעקב, בעמודה ״להגיש״');
+      dropJob(id, 1); alertBox('המשרה נוספה למעקב, בעמודה ״להגיש״');
+    }
+    if (b.dataset.act === 'keep') {
+      await api(`/api/jobs/${id}/keep`, { method: 'POST' });
+      dropJob(id, 1); alertBox('המשרה חזרה לרשימה הרגילה');
     }
     if (b.dataset.act === 'reject') {
       const { was } = await api(`/api/jobs/${id}/reject`, { method: 'POST' });
-      dropJob(id);
+      dropJob(id, -1);
       alertBox('המשרה הוסרה', ['ביטול', async () => {
         await api(`/api/jobs/${id}/restore`, { method: 'POST', body: { status: was } });
         selected = id; loadFeed();
@@ -177,7 +196,7 @@ $('#jobDetail').addEventListener('click', async e => {
 // ---------- מעקב הגשות ----------
 function appCard(a) {
   const key = a.job_id ? 'job-' + a.job_id : 'app-' + a.id;
-  return `<article class="app" data-id="${a.id}">
+  return `<article class="app" data-id="${a.id}" style="view-transition-name:app-${a.id}">
     <h4><bdi>${esc(a.title)}</bdi></h4>
     <div class="meta">${join([a.company || a.brief_company, a.score ? 'ציון ' + a.score : ''])}</div>
     ${jobDate(a).html}
@@ -191,18 +210,23 @@ function appCard(a) {
     ${orderNote(key, a.cv_id)}
   </article>`;
 }
+let showSilent = false;   // הגשות שירדו אחרי שלושה שבועות בלי תשובה
 async function loadBoard() {
-  const apps = await api('/api/applications');
+  const [apps, { silent }] = await Promise.all([api('/api/applications' + (showSilent ? '?silent=1' : '')), api('/api/stats')]);
+  $('#silent').hidden = !silent && !showSilent;
+  $('#silent').innerHTML = showSilent ? 'אלה הגשות שלא קיבלו תשובה יותר משלושה שבועות. <button class="ghost">חזרה ללוח</button>'
+    : `${silent === 1 ? 'הגשה אחת ירדה' : silent + ' הגשות ירדו'} מהלוח אחרי שלושה שבועות בלי תשובה. <button class="ghost">הצג</button>`;
   $('#board').innerHTML = STAGES.map(([k, l]) => {
     const list = apps.filter(a => a.stage === k);
     return `<div class="col${list.length ? '' : ' none'}"><h3>${l} <small>${list.length}</small></h3>${list.map(appCard).join('')}</div>`;
   }).join('');
 }
+$('#silent').addEventListener('click', e => { if (e.target.closest('button')) { showSilent = !showSilent; morph(loadBoard); } });
 document.addEventListener('change', async e => {
   const el = e.target, card = el.closest('.app');
   if (!card || !el.dataset.act) return;
   const id = card.dataset.id;
-  if (el.dataset.act === 'stage') { await api(`/api/applications/${id}`, { method: 'PATCH', body: { stage: el.value } }); $('#overview').classList.contains('active') ? loadOverview() : loadBoard(); }
+  if (el.dataset.act === 'stage') { await api(`/api/applications/${id}`, { method: 'PATCH', body: { stage: el.value } }); morph($('#overview').classList.contains('active') ? loadOverview : loadBoard); }
   if (el.dataset.act === 'next') await api(`/api/applications/${id}`, { method: 'PATCH', body: { next_step: el.value } });
 });
 document.addEventListener('click', e => {
@@ -236,7 +260,10 @@ const hasHebrew = t => /[֐-׿]/.test((t || '').slice(0, 400));
 function renderPreview() {
   const text = $('#cvContent').value;
   $('#cvPreview').dir = hasHebrew(text) ? 'rtl' : 'ltr';
-  $('#cvPreview').innerHTML = md(text);
+  const page = cvHtml(text);
+  $('#cvPreview').classList.toggle('cv-a4', !!page);
+  $('#cvPreview').innerHTML = page || md(text);
+  $('#cvOver').hidden = fitCv($('#cvPreview'));
   markBadLines();
 }
 function showCv(v) {
@@ -244,13 +271,14 @@ function showCv(v) {
   $('#cvNotes').hidden = !v.notes; $('#cvNotes').innerHTML = v.notes ? '<strong>הערות להגשה</strong>' + md(v.notes) : '';
   renderSources(v.sources);
   renderPreview();
+  enter($('#cvPreview'));
 }
 let badLines = [];
 // מסמן באדום בתצוגה את השורות שלא אומתו
 function markBadLines() {
   const n = t => t.replace(/\s+/g, ' ').trim();
-  for (const el of $('#cvPreview').querySelectorAll('li, p'))
-    el.classList.toggle('unverified', badLines.includes(n(el.textContent)));
+  for (const el of $('#cvPreview').querySelectorAll('li, p, [data-line]'))
+    el.classList.toggle('unverified', badLines.includes(el.dataset.line ?? n(el.textContent)));
 }
 // מה נכתב, מה שונה ולמה, ומקור לכל שורה. ירוק = הציטוט נמצא במאגר הידע, אדום = לא נמצא או לא מבוסס.
 const VERDICT = { verbatim: ['מילה במילה', 'ok'], reworded: ['ניסוח מחדש', 'ok'], quote_not_found: ['הציטוט לא נמצא במאגר', 'bad'], unsupported: ['לא מבוסס', 'bad'] };
@@ -260,7 +288,7 @@ function renderSources(raw) {
   try { s = raw ? JSON.parse(raw) : null; } catch { s = { error: 'קובץ המקורות פגום' }; }
   box.hidden = !s;
   badLines = (s?.lines || []).filter(l => l.verdict === 'unsupported' || l.verdict === 'quote_not_found')
-    .map(l => String(l.cv).replace(/\*\*/g, '').replace(/\s+/g, ' ').trim());
+    .map(l => cvPlain(l.cv));
   if (!s) return;
   if (s.error) { box.innerHTML = `<div class="bad">${esc(s.error)}</div>`; return; }
   const list = (title, arr) => arr?.length ? `<strong>${title}</strong><ul>${arr.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
@@ -306,6 +334,7 @@ function setOrder(key, r, btn) {
   if (key === 'job-' + selected) renderDetail();
   document.querySelectorAll(`[data-order="${key}"]`).forEach(el => {
     el.textContent = text;
+    el.classList.toggle('working', r.status === 'running');
     const b = el.parentElement.querySelector('[data-act=tailor]');
     if (b) b.textContent = btn.textContent;
   });
@@ -346,6 +375,11 @@ function alertBox(msg, action) {
   document.body.append(d); setTimeout(() => d.remove(), 12000);
 }
 $('#cvContent').addEventListener('input', renderPreview);
+// גם כשהטאב נפתח או שהחלון משנה גודל, וגם אחרי שהגופנים נטענו
+const refit = () => { $('#cvOver').hidden = fitCv($('#cvPreview')); };
+let paneWidth = 0;
+new ResizeObserver(([e]) => { if (e.contentRect.width !== paneWidth) { paneWidth = e.contentRect.width; refit(); } }).observe($('#cvPreview').parentElement);
+document.fonts.addEventListener('loadingdone', refit);
 $('#cvVersions').onchange = e => e.target.value && api('/api/cv/' + e.target.value).then(showCv);
 $('#saveCv').onclick = async () => {
   await api('/api/cv', { method: 'POST', body: { label: $('#cvLabel').value, content: $('#cvContent').value } });
