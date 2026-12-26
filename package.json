@@ -12,7 +12,8 @@
     "seed": "node --disable-warning=ExperimentalWarning scripts/seed-demo.js",
     "scan": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/scan.js",
     "test": "node --disable-warning=ExperimentalWarning scripts/test-scanner.js && node --disable-warning=ExperimentalWarning scripts/test-bridge.js",
-    "probe-companies": "node --env-file-if-exists=.env scripts/probe-companies.js"
+    "probe-companies": "node --env-file-if-exists=.env scripts/probe-companies.js",
+    "set-cv-token": "node scripts/set-cv-token.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0"

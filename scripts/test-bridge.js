@@ -53,4 +53,14 @@ db.prepare("UPDATE jobs SET page_text = 'Full post: student, 2 days a week' WHER
 const p1 = b.pendingItems(db).find(i => i.key === 'job-1');
 assert.equal(p1.page, 'Full post: student, 2 days a week');
 assert.equal(p1.page_url, 'https://example.com/jobs/1?utm=wa', 'page_url falls back to link');
+// הזמנת קו"ח ידנית: נכנסת לתיבה גם כשהציון נמוך והמשרה ישנה, וקודמת לשאר
+const low = Number(db.prepare("INSERT INTO jobs (message_id, is_job, score, title, classified_at) VALUES (1, 1, 20, 'Old', datetime('now','-90 day'))").run().lastInsertRowid);
+assert(!b.pendingItems(db).some(i => i.key === `job-${low}`), 'old low-score job not pending');
+assert.deepEqual(b.requestCv(db, `job-${low}`), { status: 'queued', error: null });
+assert.equal(b.pendingItems(db)[0].key, `job-${low}`, 'requested job comes first');
+put(`cvs/job-${low}.skip`, 'לא משרת סטודנט');
+assert.deepEqual(b.requestCv(db, `job-${low}`), { status: 'skipped', reason: 'לא משרת סטודנט' });
+assert(!b.pendingItems(db).some(i => i.key === `job-${low}`), 'skipped job leaves the inbox');
+assert.deepEqual(b.requestCv(db, `job-${job.id}`), { status: 'ready', cv_id: cv.id });
+assert.throws(() => b.requestCv(db, '../x-1'), /bad key/);
 console.log('bridge tests: OK');

@@ -65,6 +65,7 @@ s2.adapters.fake = s.adapters.fake;
   const bridge = require('../lib/bridge');
   db.exec('CREATE TABLE cv_versions (id INTEGER PRIMARY KEY, job_id INTEGER, label TEXT, content TEXT)');
   db.exec('CREATE TABLE applications (id INTEGER PRIMARY KEY, job_id INTEGER, title TEXT, company TEXT, link TEXT, description TEXT, cv_id INTEGER, stage TEXT)');
+  require("../lib/bridge").setup(db);
   const pending = bridge.pendingItems(db);
   assert(pending.some(p => /BI Developer/.test(p.title) && p.text.includes('Power BI')), 'bridge picks scanner job with text');
   const dry = await s2.scan(new DatabaseSync(':memory:'), { dryRun: true, log: quiet });

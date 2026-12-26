@@ -59,7 +59,7 @@ async function loadFeed() {
       <div class="actions">
         ${safeUrl(j.link) ? `<a href="${esc(j.link)}" target="_blank" rel="noopener">לקישור</a>` : ''}
         <button data-act="track">להגשה</button>
-        <button data-act="tailor" class="ghost">קו״ח מותאם</button>
+        <button data-act="tailor" class="ghost">${j.cv_id ? 'פתח קו״ח' : 'הזמן קו״ח'}</button>
         <button data-act="reject" class="ghost">לא רלוונטי</button>
       </div>
     </article>`).join('') : '<p class="empty">אין משרות שעומדות בסינון.</p>';
@@ -71,7 +71,7 @@ $('#feedList').addEventListener('click', async e => {
   const b = e.target.closest('button[data-act]');
   if (!b) return;
   const id = Number(b.closest('.card').dataset.id);
-  if (b.dataset.act === 'tailor') return tailor({ job_id: id }, b);
+  if (b.dataset.act === 'tailor') return requestCv({ job_id: id }, b);
   if (b.dataset.act === 'track') await api('/api/applications', { method: 'POST', body: { job_id: id } });
   if (b.dataset.act === 'reject') await api(`/api/jobs/${id}/reject`, { method: 'POST' });
   b.closest('.card').remove();
@@ -87,8 +87,7 @@ function appCard(a) {
     <select data-act="stage">${STAGES.map(([k, l]) => `<option value="${k}" ${k === a.stage ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <input data-act="next" placeholder="צעד הבא" value="${esc(a.next_step || '')}">
     <div class="actions">
-      <button data-act="tailor" class="ghost">${a.cv_id ? 'קו״ח חדש' : 'קו״ח מותאם'}</button>
-      ${a.cv_id ? `<button data-act="opencv" data-cv="${a.cv_id}" class="ghost">פתח קו״ח</button>` : ''}
+      <button data-act="tailor" class="ghost">${a.cv_id ? 'פתח קו״ח' : 'הזמן קו״ח'}</button>
     </div>
   </article>`;
 }
@@ -109,8 +108,7 @@ document.addEventListener('change', async e => {
 document.addEventListener('click', e => {
   const b = e.target.closest('.card.small button[data-act]');
   if (!b) return;
-  if (b.dataset.act === 'tailor') tailor({ application_id: Number(b.closest('.card').dataset.id) }, b);
-  if (b.dataset.act === 'opencv') openCv(b.dataset.cv);
+  if (b.dataset.act === 'tailor') requestCv({ application_id: Number(b.closest('.card').dataset.id) }, b);
 });
 $('#manualApp').onsubmit = async e => {
   e.preventDefault();
@@ -191,26 +189,37 @@ async function openCv(id) {
   showCv(await api('/api/cv/' + id));
   $('#tabs button[data-tab="cv"]').click();
 }
-// בקשת התאמה. source = { job_id } | { application_id } | { job_text }
-async function tailor(source, btn) {
-  const old = btn?.textContent;
-  if (btn) { btn.disabled = true; btn.textContent = 'מתאים…'; }
-  $('#cvStatus').textContent = 'מתאים קו״ח, זה לוקח עד דקה…';
+// source = { job_id } | { application_id }. משימת Claude כותבת את הקו"ח ברקע, והדף בודק כל 20 שניות אם הם מוכנים.
+const ORDER_TEXT = {
+  running: () => 'הקו״ח בהכנה. זה לוקח כמה דקות, ותופיע הודעה כשיהיו מוכנים',
+  queued: r => (r.error ? r.error + '. ' : '') + 'הקו״ח יוכנו במשימת הבוקר הבאה',
+  skipped: r => 'המשימה דילגה על המשרה: ' + r.reason,
+  needs_text: () => 'אין טקסט משרה בכרטיס. הדבק אותו בעורך הקו״ח',
+  disabled: () => 'הגשר למשימה כבוי בדשבורד הזה'
+};
+async function requestCv(source, btn) {
+  btn.disabled = true;
   try {
-    const v = await api('/api/cv/tailor', { method: 'POST', body: { ...source, lang: $('#cvLang').value } });
-    $('#tabs button[data-tab="cv"]').click();
-    showCv(v);
-    $('#cvStatus').textContent = `נוצר עם ${v.model} ונשמר כגרסה`;
-  } catch (e) {
-    $('#cvStatus').textContent = 'שגיאה: ' + e.message;
-    alertBox('ההתאמה נכשלה: ' + e.message);
-  } finally {
-    if (btn) { btn.disabled = false; btn.textContent = old; }
+    const r = await api('/api/cv/request', { method: 'POST', body: source });
+    if (r.status === 'ready') return await openCv(r.cv_id);
+    alertBox(ORDER_TEXT[r.status](r));
+    if (r.status === 'running') { btn.textContent = 'בהכנה…'; return await watchOrder(r.key, btn); }
+    if (r.status === 'queued') btn.textContent = 'בתור לבוקר';
+  } catch (e) { alertBox('ההזמנה נכשלה: ' + e.message); }
+  finally { btn.disabled = false; }
+}
+async function watchOrder(key, btn) {
+  for (;;) {
+    await new Promise(r => setTimeout(r, 20_000));
+    const r = await api('/api/cv/request?key=' + encodeURIComponent(key)).catch(() => ({ status: 'running' }));
+    if (r.status === 'running') continue;
+    btn.textContent = r.status === 'ready' ? 'פתח קו״ח' : r.status === 'queued' ? 'בתור לבוקר' : 'הזמן קו״ח';
+    return alertBox(r.status === 'ready' ? 'הקו״ח מוכנים. לחץ ״פתח קו״ח״' : ORDER_TEXT[r.status](r));
   }
 }
 function alertBox(msg) {
   const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg;
-  document.body.append(d); setTimeout(() => d.remove(), 6000);
+  document.body.append(d); setTimeout(() => d.remove(), 12000);
 }
 $('#cvContent').addEventListener('input', renderPreview);
 $('#cvVersions').onchange = e => e.target.value && api('/api/cv/' + e.target.value).then(showCv);
@@ -218,8 +227,19 @@ $('#saveCv').onclick = async () => {
   await api('/api/cv', { method: 'POST', body: { label: $('#cvLabel').value, content: $('#cvContent').value } });
   loadCv(); alertBox('נשמר');
 };
-$('#tailorFree').onclick = e => $('#jobText').value.trim()
-  ? tailor({ job_text: $('#jobText').value }, e.target) : alertBox('הדבק טקסט משרה');
+// טקסט חופשי הופך לכרטיס ידני במעקב, ומשם משימת הבוקר מכינה לו קו"ח
+$('#tailorFree').onclick = async e => {
+  const text = $('#jobText').value.trim();
+  if (!text) return alertBox('הדבק טקסט משרה');
+  e.target.disabled = true;
+  try {
+    const { id } = await api('/api/applications', { method: 'POST', body: { title: text.split('\n')[0].slice(0, 100), description: text } });
+    $('#jobText').value = '';
+    const r = await api('/api/cv/request', { method: 'POST', body: { application_id: id } });
+    $('#cvStatus').textContent = 'נוסף למעקב. ' + ORDER_TEXT[r.status](r);
+  } catch (err) { alertBox('ההזמנה נכשלה: ' + err.message); }
+  finally { e.target.disabled = false; }
+};
 $('#printCv').onclick = () => {
   const old = document.title; document.title = $('#cvLabel').value || 'CV';
   window.print(); document.title = old;
