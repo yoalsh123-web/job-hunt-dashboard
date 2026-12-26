@@ -1,3 +1,4 @@
+process.env.SCANNER_WORKDAY_GAP_MS = '0';
 // בדיקות לסורק בלי רשת: סינון, דירוג, כפילויות והכנסה ל-DB (DB זמני בזיכרון)
 const assert = require('assert');
 const { DatabaseSync } = require('node:sqlite');
@@ -116,6 +117,24 @@ s2.adapters.fake = s.adapters.fake;
   assert(pending.some(p => /BI Developer/.test(p.title) && p.text.includes('Power BI')), 'bridge picks scanner job with text');
   const dry = await s2.scan(new DatabaseSync(':memory:'), { dryRun: true, log: quiet });
   assert.equal(dry.inserted.length, 3, 'dry run lists without DB');
+
+  // --- אתר שמגביל קצב: ממתינים, ההמתנה גדלה ונשמרת גם אחרי הפעלה מחדש ---
+  assert.deepEqual(s2.israelFacet([{ facetParameter: 'locationMainGroup', values: [{ facetParameter: 'country', values: [{ descriptor: 'India', id: 'a' }, { descriptor: 'Israel', id: 'b' }] }] }]), { country: ['b'] });
+  assert.deepEqual(s2.israelFacet([{ facetParameter: 'locations', values: [{ descriptor: 'Israel, Yokneam', id: 'x' }, { descriptor: 'Israel, Tel Aviv', id: 'y' }] }]), { locations: ['x', 'y'] });
+  assert.deepEqual(s2.israelFacet(undefined), {});
+  assert.deepEqual([1, 2, 3, 9].map(n => s2.restHours(n)), [12, 24, 48, 72]); assert.equal(s2.restHours(1, 20 * 3600_000), 20, 'the site asked for longer');
+  let calls = 0, status = 429; const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => { calls++; return new Response(JSON.stringify({ jobPostings: [], total: 0 }), { status }); };
+  fs.writeFileSync(tmp, JSON.stringify({ sources: [{ name: 'Slow', type: 'workday', host: 'slow.example', tenant: 't', site: 's' }] }));
+  const row = () => db.prepare("SELECT * FROM scanner_rest WHERE name = 'Slow'").get();
+  await s2.scan(db, { log: quiet }); assert.equal(calls, 1, 'stops at the first 429'); assert.equal(row().fails, 1);
+  await s2.scan(db, { log: quiet }); assert.equal(calls, 1, 'still resting');
+  db.exec('UPDATE scanner_rest SET next_at = 0, fails = 2'); s2.state.enabled = true;
+  assert.equal(s2.problems().length, 0, 'one block is not a fault');
+  await s2.scan(db, { log: quiet }); assert.equal(row().fails, 3); assert(s2.problems()[0].includes('3 פעמים'));
+  db.exec('UPDATE scanner_rest SET next_at = 0'); status = 200;
+  await s2.scan(db, { log: quiet }); assert.equal(row().fails, 0); assert(row().next_at > Date.now() + 19 * 3600_000, 'once a day'); assert.equal(s2.problems().length, 0);
+  globalThis.fetch = realFetch;
   console.log('scanner tests: OK');
 })().catch(e => { console.error(e); process.exit(1); });
 // התאמה חלשה (תחום רק בתיאור, או בלי תחום) נשארת מתחת ל-60, כדי לא לדחוק משרות מהבוט מתור הקו"ח

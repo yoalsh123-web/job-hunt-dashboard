@@ -6,11 +6,13 @@ const c = require('../lib/curate');
 // ---------- היקף ----------
 const scope = t => c.workload(t).scope;
 for (const t of ['The internship is part time, at least 3 days a week', "You'll work full-time during the summer and part-time during the semester", 'positions of 20 hours per week', 'at least 3 shifts a week',
-  'זמינות ל-4 ימים בשבוע', 'שלוש פעמים בשבוע, כולל לילות', '3-4 ימי עבודה בשבוע', 'היקף משרה: 50% משרה', 'משרה חלקית', 'Availability for 2-3 days per week'])
+  'זמינות ל-4 ימים בשבוע', 'שלוש פעמים בשבוע, כולל לילות', '3-4 ימי עבודה בשבוע', 'היקף משרה: 50% משרה', 'משרה חלקית', 'Availability for 2-3 days per week', 'עד 120 שעות בחודש', 'a 24-hour work week'])
   assert.equal(scope(t), 'part', t);
-for (const t of ['Amazon internships are full-time (40 hours per week)', 'Employment type: Full-time', 'Full Time', 'היקף משרה: מלאה', 'דרוש סטודנט במשרה מלאה', '5 days a week', 'חמישה ימים בשבוע'])
+for (const t of ['Amazon internships are full-time (40 hours per week)', 'Employment type: Full-time', 'Full Time', 'היקף משרה: מלאה', 'דרוש סטודנט במשרה מלאה', '5 days a week', 'חמישה ימים בשבוע',
+  "Available to work full-time for either 3 or 6 months during 2027, you'll gain hands-on experience", 'a full-time, 12-month internship', 'You will work on a full-time basis', 'a 40-hour work week', '180 שעות בחודש'])
   assert.equal(scope(t), 'full', t);
-for (const t of ['pathway to full-time employment', 'could lead to a full-time career', 'full-time student at a university', 'אפשרות למעבר למשרה מלאה', 'hybrid: 3 days a week from the office', '3 days in the office per week', 'Data Student', '24/7 availability'])
+for (const t of ['pathway to full-time employment', 'could lead to a full-time career', 'full-time student at a university', 'אפשרות למעבר למשרה מלאה', 'hybrid: 3 days a week from the office', '3 days in the office per week', 'Data Student', '24/7 availability',
+  'Option to work full-time after graduation', 'able to work full-time upon graduation', 'must be available for full-time studies', 'experience with full-stack work for 3 months', 'not available to work full-time', 'on-call 24 hours'])
   assert.equal(scope(t), null, t);
 
 // ---------- קישורים ----------
@@ -72,6 +74,26 @@ assert.equal(row(3).dup_of, 4);
 // בדיקה לפני הכנסה
 assert.equal(c.findCopy(db, { company: 'Demo', title: 'Student BI Analyst', url: 'https://other.example/1', location: 'Petah Tikva' })?.id, 3);
 assert.equal(c.findCopy(db, { company: 'Other', title: 'Student BI Analyst', url: 'https://other.example/1', location: 'Petah Tikva' }), null);
+
+// ---------- קו"ח של עותק ----------
+const cv = id => db.prepare(`SELECT ${c.cvOf('?1')} AS id`).get(id).id;
+db.exec('INSERT INTO cv_versions (id, job_id) VALUES (50, 3), (51, 6)');
+c.sweep(db, { force: true });
+assert.equal(cv(3), 50); assert.equal(cv(4), 50, 'CV of a copy counts'); assert.equal(cv(6), 51); assert.equal(cv(5), null, 'same company, other job');
+db.exec('INSERT INTO cv_versions (id, job_id) VALUES (49, 4)'); assert.equal(cv(4), 49, 'own CV first');
+// כרטיס שהוסר לא גובר על עותק פעיל במעקב
+db.exec('ALTER TABLE applications ADD COLUMN removed INTEGER NOT NULL DEFAULT 0; INSERT INTO applications (job_id, removed) VALUES (3, 1), (4, 0)');
+c.sweep(db);
+assert.equal(row(3).dup_of, 4); assert.equal(row(4).dup_of, null);
+
+// ---------- ניקוי כותרות ----------
+const { cleanTitle } = require('../lib/company');
+for (const [a, b] of [['Security Research Internship Opportunities Israel, Tel Aviv, Herzliya Posted 11 days ago', 'Security Research Internship Opportunities'],
+  ['Data Student Herzliya Posted today', 'Data Student'], ['BI Student, Petah Tikva', 'BI Student'], ['BI Student (Tel Aviv, Israel)', 'BI Student'], ['אנליסט/ית - תל אביב', 'אנליסט/ית'],
+  ['סטודנט/ית לתפעול פורסם לפני 3 ימים', 'סטודנט/ית לתפעול'], ['Ops Intern - 12/12/2026', 'Ops Intern']])
+  assert.equal(cleanTitle(a), b);
+for (const t of ['Student Researcher, 2027', 'Internship in Tel Aviv', 'Finance Internship 2027', 'מדריכ/ת קורס טכנולוגי בעכו - משרת סטודנט', "משרה מס' (135/26): דרוש/ה סטודנט/ית", 'R&D Student', 'Student for Israel, Greece and Cyprus desk'])
+  assert.equal(cleanTitle(t), t);
 
 // ---------- זיהוי החברה ----------
 const { detect } = require('../lib/company');

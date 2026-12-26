@@ -74,4 +74,9 @@ assert(!b.unknownCompanies(db).some(i => i.key === `job-${nameless}`));
 assert(b.pendingItems(db).some(i => i.key === `job-${nameless}`));
 db.prepare("INSERT INTO applications (job_id, title, removed) VALUES (?, 'Ops Intern', 1)").run(nameless);
 assert(!b.pendingItems(db).some(i => i.key === `job-${nameless}`));
+// המשימה דילגה כי יש קו"ח לאותה משרה ממקור אחר: נפתחים הקו"ח הקיימים
+put('cvs/job-99901.skip', 'כפילות של web-aaaaaa1: אותה מודעה');
+assert.deepEqual(b.orderStatus(db, 'job-99901'), { status: 'ready', cv_id: cv.id });
+put('cvs/job-99902.skip', 'אותה משרה כמו job-424242');
+assert.equal(b.orderStatus(db, 'job-99902').status, 'skipped');
 console.log('bridge tests: OK');
