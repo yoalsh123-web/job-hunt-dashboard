@@ -147,7 +147,7 @@ const routes = {
       (SELECT COUNT(*) FROM applications a WHERE ${SILENT}) AS silent,
       (SELECT COUNT(*) FROM jobs j LEFT JOIN job_curation k ON k.job_id = j.id LEFT JOIN applications a ON a.job_id = j.id
         WHERE j.is_job = 1 AND j.status <> 'rejected' AND j.score >= 60 AND a.id IS NULL AND ${curate.VISIBLE}) AS open_matches,
-      (SELECT COUNT(*) FROM applications WHERE stage = 'to_apply') AS to_apply,
+      (SELECT COUNT(*) FROM applications WHERE stage = 'to_apply' AND removed = 0) AS to_apply,
       (SELECT COUNT(*) FROM applications WHERE stage = 'applied' AND applied_at >= datetime('now','-7 day')) AS applied_7d,
       (SELECT COUNT(*) FROM applications WHERE stage IN ('screening','interview')) AS in_process,
       (SELECT COUNT(*) FROM applications WHERE stage = 'offer') AS offers`).get(),
@@ -207,7 +207,7 @@ const routes = {
       LEFT JOIN jobs j ON j.id = a.job_id
       LEFT JOIN job_curation k ON k.job_id = a.job_id
       LEFT JOIN job_briefs b ON b.key = CASE WHEN a.job_id IS NOT NULL THEN 'job-' || a.job_id ELSE 'app-' || a.id END
-      WHERE ${SILENT} = ?
+      WHERE a.removed = 0 AND ${SILENT} = ?
       ORDER BY CASE a.stage WHEN 'to_apply' THEN 0 ELSE 1 END, a.updated_at DESC`).all(url.searchParams.get('silent') === '1' ? 1 : 0),
 
   // הוספה למעקב: מתוך משרה בפיד (job_id) או ידנית
@@ -225,6 +225,10 @@ const routes = {
       .run(b.company || null, b.title, b.link || null, b.description || null);
     return { id: Number(r.lastInsertRowid) };
   },
+
+  // הסרת משרה שמחכה להגשה, וביטול ההסרה. בשלבים מתקדמים יש "ויתרתי"
+  'POST /api/applications/:id/remove': (req, url, id) => ({ ok: db.prepare("UPDATE applications SET removed = 1 WHERE id = ? AND stage = 'to_apply'").run(id).changes === 1 }),
+  'POST /api/applications/:id/restore': (req, url, id) => ({ ok: db.prepare('UPDATE applications SET removed = 0 WHERE id = ?').run(id).changes === 1 }),
 
   'PATCH /api/applications/:id': async (req, url, id) => {
     const b = await readBody(req);

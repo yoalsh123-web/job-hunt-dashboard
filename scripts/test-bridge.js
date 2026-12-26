@@ -70,4 +70,8 @@ assert(b.unknownCompanies(db).some(i => i.key === `job-${nameless}`));
 b.importCompanies(db, { companies: { [`job-${nameless}`]: { name: 'Acme', sure: true }, 'job-99999': { name: 'X', sure: true }, '../x': { name: 'Y' } } });
 assert.equal(db.prepare('SELECT COUNT(*) AS n FROM job_company').get().n, 1);
 assert(!b.unknownCompanies(db).some(i => i.key === `job-${nameless}`));
+// משרה שהוסרה מ"להגיש" לא נשלחת לכתיבת קו"ח
+assert(b.pendingItems(db).some(i => i.key === `job-${nameless}`));
+db.prepare("INSERT INTO applications (job_id, title, removed) VALUES (?, 'Ops Intern', 1)").run(nameless);
+assert(!b.pendingItems(db).some(i => i.key === `job-${nameless}`));
 console.log('bridge tests: OK');

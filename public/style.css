@@ -153,6 +153,7 @@ pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; font
 .col.none { flex-basis:104px; color:var(--muted); }
 .col h3 { margin:0 0 10px; font-size:16px; font-weight:600; }
 .app { background:var(--card); border-radius:16px; padding:14px; transition:transform .35s var(--out), box-shadow .35s var(--out); }
+.app { position:relative; } .app:has(> .remove) h4 { padding-inline-end:28px; }
 .app:hover { transform:translateY(-2px); box-shadow:0 8px 22px -10px rgba(11,26,22,.28); }
 .col .app + .app { margin-top:10px; }
 .app h4 { margin:0; font-size:16px; font-weight:600; line-height:1.4; overflow-wrap:anywhere; }

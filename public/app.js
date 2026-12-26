@@ -84,6 +84,7 @@ const join = arr => arr.filter(Boolean).map(x => `<bdi>${esc(x)}</bdi>`).join(' 
 
 // שם החברה. ניחוש מסומן ב"כנראה"
 const company = j => j.company ? (j.company_sure ? '' : 'כנראה ') + j.company : '';
+const removeBtn = (attr, title) => `<button class="remove" ${attr} title="הסרה מהרשימה" aria-label="הסרה: ${esc(title)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>`;
 function jobRow(j) {
   const d = jobDate(j), title = j.name || j.title || 'ללא כותרת';
   return `<div class="row"><button class="jobrow${d.old ? ' old' : ''}" data-id="${j.id}"${j.id === selected ? ' aria-current="true"' : ''}>
@@ -91,7 +92,7 @@ function jobRow(j) {
     <span class="name"><bdi>${esc(title)}</bdi></span>
     <span class="when">${d.ago}</span>
     <span class="meta">${j.company ? `<b><bdi>${esc(company(j))}</bdi></b>` : 'חברה לא ידועה'} · ${join([j.hidden, j.location, j.field])}</span></button>
-    <button class="remove" data-remove="${j.id}" title="הסרה מהרשימה" aria-label="הסרה: ${esc(title)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>`;
+    ${removeBtn(`data-remove="${j.id}"`, title)}</div>`;
 }
 const AGES = [['מהשבוע האחרון', 7], ['מהחודש האחרון', OLD_DAYS], ['ישנות מחודש, כנראה פחות רלוונטיות', Infinity]];
 function visibleJobs() {
@@ -189,6 +190,18 @@ document.addEventListener('click', async e => {
     else await rejectJob(id, () => slideOut(b.closest('.row'), -1).then(loadOverview), loadOverview);
   } catch (err) { b.disabled = false; alertBox('ההסרה נכשלה: ' + err.message); }
 });
+// הסרת כרטיס מ"להגיש". המשרה לא חוזרת לרשימת המשרות
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-remove-app]');
+  if (!b) return;
+  const id = b.dataset.removeApp, render = b.closest('#overview') ? loadOverview : loadBoard;
+  b.disabled = true;
+  try {
+    await api(`/api/applications/${id}/remove`, { method: 'POST' });
+    await morph(render);
+    alertBox('המשרה הוסרה מ״להגיש״', ['ביטול', async () => { await api(`/api/applications/${id}/restore`, { method: 'POST' }); morph(render); }]);
+  } catch (err) { b.disabled = false; alertBox('ההסרה נכשלה: ' + err.message); }
+});
 $('#jobDetail').addEventListener('click', async e => {
   const b = e.target.closest('button[data-act]'), id = selected;
   if (!b) return;
@@ -212,6 +225,7 @@ $('#jobDetail').addEventListener('click', async e => {
 function appCard(a) {
   const key = a.job_id ? 'job-' + a.job_id : 'app-' + a.id;
   return `<article class="app" data-id="${a.id}" style="view-transition-name:app-${a.id}">
+    ${a.stage === 'to_apply' ? removeBtn(`data-remove-app="${a.id}"`, a.title) : ''}
     <h4><bdi>${esc(a.name || a.title)}</bdi></h4>
     <div class="meta">${join([a.company || a.brief_company || company({ company: a.found_company, company_sure: a.company_sure }), a.score ? 'ציון ' + a.score : ''])}</div>
     ${jobDate(a).html}
