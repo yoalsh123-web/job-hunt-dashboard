@@ -327,29 +327,31 @@ function markBadLines() {
     el.classList.toggle('unverified', badLines.includes(el.dataset.line ?? n(el.textContent)));
 }
 // מה נכתב, מה שונה ולמה, ומקור לכל שורה. ירוק = הציטוט נמצא במאגר הידע, אדום = לא נמצא או לא מבוסס.
-const VERDICT = { verbatim: ['מילה במילה', 'ok'], reworded: ['ניסוח מחדש', 'ok'], quote_not_found: ['הציטוט לא נמצא במאגר', 'bad'], unsupported: ['לא מבוסס', 'bad'] };
+const VERDICT = { verbatim: ['מילה במילה', 'ok'], reworded: ['ניסוח מחדש', 'ok'], quote_not_found: ['הציטוט לא נמצא במאגר', 'bad'], unsupported: ['לא מבוסס', 'bad'], claim: ['לתקן לפני הגשה', 'bad'] };
 function renderSources(raw) {
   const box = $('#cvSources');
   let s = null;
   try { s = raw ? JSON.parse(raw) : null; } catch { s = { error: 'קובץ המקורות פגום' }; }
   box.hidden = !s;
-  badLines = (s?.lines || []).filter(l => l.verdict === 'unsupported' || l.verdict === 'quote_not_found')
+  badLines = (s?.lines || []).filter(l => ['unsupported', 'quote_not_found', 'claim'].includes(l.verdict))
     .map(l => cvPlain(l.cv));
   if (!s) return;
   if (s.error) { box.innerHTML = `<div class="bad">${esc(s.error)}</div>`; return; }
   const list = (title, arr) => arr?.length ? `<strong>${title}</strong><ul>${arr.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
-  const c = s.check || {};
+  const c = s.check || {}, bad = (c.problems || 0) + (c.claims || 0);
   box.innerHTML = `
-    <h3>בדיקת מקורות: <span class="${c.problems ? 'bad' : 'ok'}">${c.ok}/${c.total} שורות מאומתות${c.problems ? `, ${c.problems} בעייתיות` : ''}</span></h3>
+    <h3>בדיקת מקורות: <span class="${bad ? 'bad' : 'ok'}">${c.ok} מתוך ${c.total} שורות עברו${bad ? `, ${bad} לתיקון` : ''}</span></h3>
+    <p class="meta">נבדק אוטומטית: לכל שורה יש ציטוט ממאגר הידע, הכלים ברשימה שאישרת, והמספרים מופיעים במאגר. את הניסוח עצמו כדאי לקרוא.</p>
+    ${bad ? `<ul class="bad">${(s.lines || []).flatMap(l => l.issues || []).filter((x, i, a) => a.indexOf(x) === i).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     ${brief({ ...s, brief_company: s.company })}
     ${s.summary_he ? `<p>${esc(s.summary_he)}</p>` : ''}
     ${list('מה שונה ולמה', s.changes_he)}${list('מה הושמט', s.omitted_he)}
-    <details ${c.problems ? 'open' : ''}><summary>מקור לכל שורה</summary>
+    <details ${bad ? 'open' : ''}><summary>מקור לכל שורה</summary>
       <table class="src">${(s.lines || []).map(l => {
         const [name, cls] = VERDICT[l.verdict] || ['?', 'bad'];
         return `<tr class="${cls}"><td dir="auto">${esc(l.cv)}</td>
           <td><span class="tag ${cls}">${name}</span><div class="meta">${esc(l.section || '')}</div>
-          <div dir="auto" class="quote">${esc(l.quote || '')}</div>${l.note_he ? `<div class="meta">${esc(l.note_he)}</div>` : ''}</td></tr>`;
+          ${[l.quote, ...[].concat(l.quotes_more || [])].map(q => `<div dir="auto" class="quote">${esc(q || '')}</div>`).join('')}${(l.issues || []).map(x => `<div class="bad">${esc(x)}</div>`).join('')}${l.note_he ? `<div class="meta">${esc(l.note_he)}</div>` : ''}</td></tr>`;
       }).join('')}</table>
     </details>`;
 }

@@ -246,7 +246,10 @@ const routes = {
   },
 
   'GET /api/cv': () => db.prepare('SELECT id, label, job_id, created_at FROM cv_versions ORDER BY id DESC').all(),
-  'GET /api/cv/:id': (req, url, id) => db.prepare('SELECT * FROM cv_versions WHERE id = ?').get(id) || {},
+  'GET /api/cv/:id': (req, url, id) => {
+    const v = db.prepare('SELECT * FROM cv_versions WHERE id = ?').get(id);
+    return v ? { ...v, sources: bridge.recheck(v.sources) } : {};
+  },
   'POST /api/cv': async req => {
     const b = await readBody(req);
     if (!b.content) throw Object.assign(new Error('content required'), { code: 400 });
