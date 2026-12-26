@@ -16,15 +16,16 @@ const kb = `# מאגר
 | Power BI | היכרות |
 | Docker | לא לכתוב |
 | Flask | עם AI |
+| Node.js | רק בפרויקט |
 
 ### הצטיינויות
 - פרס`;
 const bad = t => claimIssues(t, kb);
-assert.equal(toolLevels(kb).length, 5);
+assert.equal(toolLevels(kb).length, 6);
 for (const t of ['- **Skills & Tools:** Python (pandas, NumPy), Git/GitHub, SQL (coursework), Power BI (familiarity), Advanced Excel, monday.com (Gantt)', '- **Relevant Coursework:** Databases & SQL',
-  'Built a service with SQLite and Node.js that reads 9 feeds', 'Saved 1,200 records', 'Uses Python daily, with SQL from coursework', '- **Skills & Tools:** Flask (AI-assisted), SQL Server (coursework)'])
+  '- Built a service with SQLite and Node.js that reads 9 feeds', '**Feeds** · Node.js · SQLite', 'Saved 1,200 records', 'Uses Python daily, with SQL from coursework', '- **Skills & Tools:** Flask (AI-assisted), SQL Server (coursework)'])
   assert.deepEqual(bad(t), [], t);
-for (const [t, w] of [['Works with SQL, Python and Git', 'SQL'], ['- **Skills & Tools:** SQL (SQL Server), Python', 'SQL Server'], ['- **Skills & Tools:** Python, Node.js, SQLite', 'Node.js'], ['Dashboards in Power BI', 'Power BI'],
+for (const [t, w] of [['Works with SQL, Python and Git', 'SQL'], ['- **Skills & Tools:** SQL (SQL Server), Python', 'SQL Server'], ['- **Skills & Tools:** Python, Node.js, SQLite', 'Node.js'], ['Dashboards in Power BI', 'Power BI'], ['Student | Python · Node.js', 'Node.js'], ['2nd-year **student** who builds Node.js tools', 'Node.js'],
   ['Shipped with Docker', 'Docker'], ['Built a web app in Flask', 'Flask'], ['Reads 12 feeds', '12'], ['Student | SQL · Python | coursework in statistics', 'SQL']])
   assert(bad(t).some(x => x.includes(w)), `${t} -> ${bad(t)}`);
 const line = (cv, quote, o = {}) => ({ cv, quote, status: 'reworded', ...o });
