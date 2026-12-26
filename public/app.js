@@ -59,7 +59,7 @@ $('#topJobs').addEventListener('click', e => {
 
 const brief = x => (x.job_he || x.company_he) ? `<details class="brief"><summary>על המשרה והחברה</summary>
   ${x.job_he ? `<p><strong>המשרה:</strong> ${esc(x.job_he)}</p>` : ''}
-  ${x.company_he ? `<p><strong>${esc(x.brief_company || 'החברה')}:</strong> ${esc(x.company_he)}</p>` : ''}</details>` : '';
+  ${x.company_he ? `<p><strong>${esc(x.brief_company || x.company || 'החברה')}:</strong> ${esc(x.company_he)}</p>` : ''}</details>` : '';
 
 // תאריך הפרסום אם המקור נתן אותו, אחרת היום שבו המשרה הגיעה אלינו. מעל 30 יום מסומן כישן.
 const OLD_DAYS = 30;
@@ -82,13 +82,16 @@ const cvLabel = (key, cvId) => cvId ? 'פתח קו״ח' : ORDER_LABEL[orders.get
 const orderNote = (key, cvId) => `<p class="ordernote${!cvId && orders.get(key)?.status === 'running' ? ' working' : ''}" role="status" data-order="${key}">${cvId ? '' : esc(orders.get(key)?.text || '')}</p>`;
 const join = arr => arr.filter(Boolean).map(x => `<bdi>${esc(x)}</bdi>`).join(' · ');
 
+// שם החברה. ניחוש מסומן ב"כנראה"
+const company = j => j.company ? (j.company_sure ? '' : 'כנראה ') + j.company : '';
 function jobRow(j) {
-  const d = jobDate(j);
-  return `<button class="jobrow${d.old ? ' old' : ''}" data-id="${j.id}"${j.id === selected ? ' aria-current="true"' : ''}>
+  const d = jobDate(j), title = j.name || j.title || 'ללא כותרת';
+  return `<div class="row"><button class="jobrow${d.old ? ' old' : ''}" data-id="${j.id}"${j.id === selected ? ' aria-current="true"' : ''}>
     <span class="score${j.score >= 80 ? ' high' : ''}" title="ציון התאמה מתוך 100">${j.score}</span>
-    <span class="name"><bdi>${esc(j.title || 'ללא כותרת')}</bdi></span>
+    <span class="name"><bdi>${esc(title)}</bdi></span>
     <span class="when">${d.ago}</span>
-    <span class="meta">${join([j.hidden, j.brief_company, j.location, j.field])}</span></button>`;
+    <span class="meta">${j.company ? `<b><bdi>${esc(company(j))}</bdi></b>` : 'חברה לא ידועה'} · ${join([j.hidden, j.location, j.field])}</span></button>
+    <button class="remove" data-remove="${j.id}" title="הסרה מהרשימה" aria-label="הסרה: ${esc(title)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>`;
 }
 const AGES = [['מהשבוע האחרון', 7], ['מהחודש האחרון', OLD_DAYS], ['ישנות מחודש, כנראה פחות רלוונטיות', Infinity]];
 function visibleJobs() {
@@ -114,10 +117,10 @@ function renderDetail() {
   box.hidden = !j;
   if (!j) return;
   const scope = { part: 'חלקי', full: 'מלא' }[j.workload] || 'לא צוין במודעה, כדאי לשאול';
-  const facts = [['חברה', j.brief_company], ['מיקום', j.location], ['היקף', scope], ['תחום', j.field], ['מקור', j.group_name || j.source]].filter(f => f[1]);
+  const facts = [['חברה', company(j) || 'לא מצוינת במודעה'], ['מיקום', j.location], ['היקף', scope], ['תחום', j.field], ['מקור', j.group_name || j.source]].filter(f => f[1]);
   box.innerHTML = `
     <button class="ghost back" data-act="back">חזרה לרשימה</button>
-    <div class="lead">${scoreRing(j.score)}<div><h3><bdi>${esc(j.title || 'ללא כותרת')}</bdi></h3>${jobDate(j).html}</div></div>
+    <div class="lead">${scoreRing(j.score)}<div><h3><bdi>${esc(j.name || j.title || 'ללא כותרת')}</bdi></h3>${jobDate(j).html}</div></div>
     ${j.hidden ? `<p class="flag">הוסתרה מהרשימה: ${esc(j.hidden)}. <button data-act="keep" class="ghost">הצג בכל זאת</button></p>` : ''}
     ${j.similar ? `<p class="flag">דומה למשרה אחרת${j.similar.stage ? ' שכבר במעקב' : j.similar.status === 'rejected' ? ' שכבר סימנת כלא רלוונטית' : ''}, ואולי זו אותה אחת: ${safeUrl(j.similar.link) ? `<a href="${esc(j.similar.link)}" target="_blank" rel="noopener"><bdi>${esc(j.similar.title)}</bdi></a>` : `<bdi>${esc(j.similar.title)}</bdi>`}</p>` : ''}
     <div class="actions">
@@ -158,15 +161,34 @@ $('#feedList').addEventListener('click', e => {
 });
 // מוציא משרה מהרשימה ועובר לבאה בתור
 async function dropJob(id, dir) {
-  await slideOut($(`#feedList .jobrow[data-id="${id}"]`), dir);
+  await slideOut($(`#feedList [data-id="${id}"]`)?.closest('.row'), dir);
   const list = visibleJobs(), i = list.findIndex(j => j.id === id);
-  selected = (list[i + 1] || list[i - 1])?.id ?? null;
+  if (selected === id) selected = (list[i + 1] || list[i - 1])?.id ?? null;
   jobs = jobs.filter(j => j.id !== id);
   reading = false;
   renderFeed();
   const row = $('#feedList .jobrow[aria-current]');
   row?.focus({ preventScroll: true }); row?.scrollIntoView({ block: 'nearest' });
 }
+// הסרה מכל מקום: מהמשרה הפתוחה, או מהכפתור הקטן שליד כל שורה. תמיד עם ביטול
+async function rejectJob(id, gone, back) {
+  const { was } = await api(`/api/jobs/${id}/reject`, { method: 'POST' });
+  await gone();
+  alertBox('המשרה הוסרה', ['ביטול', async () => {
+    await api(`/api/jobs/${id}/restore`, { method: 'POST', body: { status: was } });
+    back();
+  }]);
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-remove]');
+  if (!b) return;
+  const id = Number(b.dataset.remove);
+  b.disabled = true;
+  try {
+    if (b.closest('#feedList')) await rejectJob(id, () => dropJob(id, -1), loadFeed);
+    else await rejectJob(id, () => slideOut(b.closest('.row'), -1).then(loadOverview), loadOverview);
+  } catch (err) { b.disabled = false; alertBox('ההסרה נכשלה: ' + err.message); }
+});
 $('#jobDetail').addEventListener('click', async e => {
   const b = e.target.closest('button[data-act]'), id = selected;
   if (!b) return;
@@ -182,14 +204,7 @@ $('#jobDetail').addEventListener('click', async e => {
       await api(`/api/jobs/${id}/keep`, { method: 'POST' });
       dropJob(id, 1); alertBox('המשרה חזרה לרשימה הרגילה');
     }
-    if (b.dataset.act === 'reject') {
-      const { was } = await api(`/api/jobs/${id}/reject`, { method: 'POST' });
-      dropJob(id, -1);
-      alertBox('המשרה הוסרה', ['ביטול', async () => {
-        await api(`/api/jobs/${id}/restore`, { method: 'POST', body: { status: was } });
-        selected = id; loadFeed();
-      }]);
-    }
+    if (b.dataset.act === 'reject') await rejectJob(id, () => dropJob(id, -1), () => { selected = id; loadFeed(); });
   } catch (err) { b.disabled = false; alertBox('הפעולה נכשלה: ' + err.message); }
 });
 
@@ -197,8 +212,8 @@ $('#jobDetail').addEventListener('click', async e => {
 function appCard(a) {
   const key = a.job_id ? 'job-' + a.job_id : 'app-' + a.id;
   return `<article class="app" data-id="${a.id}" style="view-transition-name:app-${a.id}">
-    <h4><bdi>${esc(a.title)}</bdi></h4>
-    <div class="meta">${join([a.company || a.brief_company, a.score ? 'ציון ' + a.score : ''])}</div>
+    <h4><bdi>${esc(a.name || a.title)}</bdi></h4>
+    <div class="meta">${join([a.company || a.brief_company || company({ company: a.found_company, company_sure: a.company_sure }), a.score ? 'ציון ' + a.score : ''])}</div>
     ${jobDate(a).html}
     ${brief(a)}
     <label>שלב <select data-act="stage">${STAGES.map(([k, l]) => `<option value="${k}" ${k === a.stage ? 'selected' : ''}>${l}</option>`).join('')}</select></label>

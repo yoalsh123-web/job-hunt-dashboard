@@ -46,12 +46,14 @@ add(11, 'Ops Intern – Demo', 'Tel Aviv', 'https://demo.example/a/10005', 'scan
 add(12, 'M.Sc. / Ph.D. Student – Systems', 'Tel Aviv', 'https://demo.example/a/10006');
 add(13, 'Office Manager', 'Tel Aviv', 'https://demo.example/a/10007');
 add(14, 'Intern Position', 'תל אביב', 'https://board.example/job/156198300'); add(15, 'Intern Position', 'תל אביב', 'https://board.example/job/156186611');  // כותרת כללית, מודעות שונות
+const menu = Array.from({ length: 60 }, (_, i) => `menu item ${i}`).join('\n');   // תפריט של לוח דרושים, זהה בכל המודעות
+add(18, 'Intern Position', 'תל אביב', 'https://board.example/job/156100018', 'whatsapp', '', menu); add(19, 'Intern Position', 'תל אביב', 'https://board.example/job/156100019', 'whatsapp', '', menu);
 add(16, 'Finance Ops Student – Acme', 'Tel Aviv', 'https://acme.example/90016', 'scanner:page'); add(17, 'Student Finance Ops - Acme', 'תל אביב', 'https://board.example/job/700017');  // החברה בתוך הכותרת
 c.sweep(db);
 assert.equal(row(17).dup_of, 16);
 assert.equal(row(2).dup_of, 1); assert.equal(row(1).dup_of, null);
 assert.equal(row(4).dup_of, 3);
-for (const id of [5, 6, 9, 10, 14, 15]) assert.equal(row(id).dup_of, null, `job ${id} is its own job`);
+for (const id of [5, 6, 9, 10, 14, 15, 18, 19]) assert.equal(row(id).dup_of, null, `job ${id} is its own job`);
 assert.equal(row(7).dup_of ?? row(8).dup_of, row(7).dup_of ? 8 : 7, 'same post text');
 assert.equal(row(10).maybe_of, 9, 'same title, unknown company: flagged only');
 assert.equal(row(7).workload, 'part'); assert.equal(row(8).workload, 'part');
@@ -70,4 +72,22 @@ assert.equal(row(3).dup_of, 4);
 // בדיקה לפני הכנסה
 assert.equal(c.findCopy(db, { company: 'Demo', title: 'Student BI Analyst', url: 'https://other.example/1', location: 'Petah Tikva' })?.id, 3);
 assert.equal(c.findCopy(db, { company: 'Other', title: 'Student BI Analyst', url: 'https://other.example/1', location: 'Petah Tikva' }), null);
+
+// ---------- זיהוי החברה ----------
+const { detect } = require('../lib/company');
+const who = (title, text = '', o = {}) => { const d = detect({ title, text, source: 'whatsapp', ...o }); return [d.name, d.sure]; };
+assert.deepEqual(who('Data Student – Acme', '', { source: 'scanner:page' }), ['Acme', true]);
+assert.deepEqual(who('Data Student', 'At Amazon, we hire the best minds.'), ['Amazon', true], 'name hidden by the board but written in the text');
+assert.deepEqual(who('Data Student', '', { link: 'https://boards.greenhouse.io/riskified/jobs/123456' }), ['Riskified', true]);
+assert.deepEqual(who('Intern position at Demo Works'), ['Demo Works', true]);
+assert.deepEqual(who('סטודנט/ית לאגף משאבי אנוש במשרד הביטחון'), ['משרד הביטחון', true]);
+assert.equal(who('Student', 'Zorbix is a leading provider of parts.')[1], false, 'unknown name, single mention: a guess');
+assert.deepEqual(who('BI Student', 'Experience with SAP and Microsoft Office. Join our team at the office.'), [null, false], 'tools are not the company');
+assert.deepEqual(who('סטודנט/ית – חסוי', '', { source: 'scanner:page' }), [null, false]);
+assert.equal(who('אנליסט/ית', 'חברת Mertens Malam Team מגייסת אנליסט/ית')[0], 'Mertens Malam Team');
+assert.equal(row(4).company, 'Demo'); assert.equal(row(4).name, 'BI Analytics Student');
+assert.equal(row(9).company, 'Shop'); assert.equal(row(9).company_sure, 0, 'company of a similar job is only a guess');
+assert.equal(row(14).company, null);
+db.exec("INSERT INTO job_company VALUES (14, 'Found Ltd', 1)"); c.sweep(db);
+assert.equal(row(14).company, 'Found Ltd'); assert.equal(row(14).company_sure, 1);
 console.log('curate tests: OK');

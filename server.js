@@ -162,7 +162,7 @@ const routes = {
     const rows = db.prepare(`
       SELECT j.id, j.score, j.title, j.location, j.scope, j.field, j.why, j.link, j.source, j.status,
              j.classified_at, j.posted_at, m.group_name, m.text, a.id AS application_id, a.stage,
-             b.company AS brief_company, b.job_he, b.company_he, k.workload, k.evidence, k.hidden, k.maybe_of,
+             b.company AS brief_company, b.job_he, b.company_he, k.workload, k.evidence, k.hidden, k.maybe_of, k.company, k.company_sure, k.name,
              (SELECT MAX(c.id) FROM cv_versions c WHERE c.job_id = j.id) AS cv_id
       FROM jobs j
       LEFT JOIN messages m ON m.id = j.message_id
@@ -203,8 +203,9 @@ const routes = {
 
   // הגשות שמחכות יותר משלושה שבועות לא מוחזרות, אלא אם ביקשו אותן במפורש (?silent=1)
   'GET /api/applications': (req, url) => db.prepare(`
-      SELECT a.*, j.score, j.posted_at, j.classified_at, b.job_he, b.company_he, b.company AS brief_company FROM applications a
+      SELECT a.*, k.company AS found_company, k.company_sure, k.name, j.score, j.posted_at, j.classified_at, b.job_he, b.company_he, b.company AS brief_company FROM applications a
       LEFT JOIN jobs j ON j.id = a.job_id
+      LEFT JOIN job_curation k ON k.job_id = a.job_id
       LEFT JOIN job_briefs b ON b.key = CASE WHEN a.job_id IS NOT NULL THEN 'job-' || a.job_id ELSE 'app-' || a.id END
       WHERE ${SILENT} = ?
       ORDER BY CASE a.stage WHEN 'to_apply' THEN 0 ELSE 1 END, a.updated_at DESC`).all(url.searchParams.get('silent') === '1' ? 1 : 0),
@@ -216,7 +217,7 @@ const routes = {
       const j = db.prepare('SELECT * FROM jobs WHERE id = ?').get(b.job_id);
       if (!j) throw Object.assign(new Error('job not found'), { code: 404 });
       const r = db.prepare(`INSERT OR IGNORE INTO applications (job_id, company, title, link, source)
-                            VALUES (?, ?, ?, ?, ?)`).run(j.id, b.company || null, j.title || 'ללא כותרת', j.link, j.source || 'whatsapp');
+                            VALUES (?, ?, ?, ?, ?)`).run(j.id, b.company || db.prepare('SELECT company FROM job_curation WHERE job_id = ? AND company_sure = 1').get(j.id)?.company || null, j.title || 'ללא כותרת', j.link, j.source || 'whatsapp');
       return { id: Number(r.lastInsertRowid) };
     }
     if (!b.title) throw Object.assign(new Error('title required'), { code: 400 });
