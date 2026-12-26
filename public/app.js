@@ -324,7 +324,7 @@ function renderSources(raw) {
   const c = s.check || {}, bad = (c.problems || 0) + (c.claims || 0);
   box.innerHTML = `
     <h3>בדיקת מקורות: <span class="${bad ? 'bad' : 'ok'}">${c.ok} מתוך ${c.total} שורות עברו${bad ? `, ${bad} לתיקון` : ''}</span></h3>
-    <p class="meta">נבדק אוטומטית: לכל שורה יש ציטוט ממאגר הידע, הכלים ברמה שרשומה במאגר, והמספרים מופיעים במאגר. את הניסוח עצמו כדאי לקרוא.</p>
+    <p class="meta">נבדק אוטומטית: לכל שורה יש ציטוט ממאגר הידע, הכלים ברשימה שאישרת, והמספרים מופיעים במאגר. את הניסוח עצמו כדאי לקרוא.</p>
     ${bad ? `<ul class="bad">${(s.lines || []).flatMap(l => l.issues || []).filter((x, i, a) => a.indexOf(x) === i).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     ${brief({ ...s, brief_company: s.company })}
     ${s.summary_he ? `<p>${esc(s.summary_he)}</p>` : ''}
