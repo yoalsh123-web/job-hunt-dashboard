@@ -65,13 +65,13 @@ s2.adapters.fake = s.adapters.fake;
   const quiet = () => {};
   // --- מתאם דף משרות: רשימה בלי API, פרטים מ-JSON-LD, ורק משרות סטודנט ---
   const ld = (city, org) => `<script type="application/ld+json">${JSON.stringify({ '@type': 'JobPosting', description: '<p>SQL and Power BI</p>', hiringOrganization: { name: org }, jobLocation: { address: { addressLocality: city, addressCountry: 'IL' } } })}</script>`;
-  const pages = { '/robots.txt': 'User-agent: *\nDisallow: /private', '/list': '<a href="/job/101/x">סטודנט/ית BI</a><a href="/job/101/x">פרטים</a><a href="/job/102/x">Data Student</a><a href="/job/103/x">מנהל/ת חשבונות</a><a href="/about">סטודנטים</a>', '/job/101/x': ld('תל אביב', 'Acme'), '/job/102/x': ld('כרמיאל', 'Far') };
+  const pages = { '/robots.txt': 'User-agent: *\nDisallow: /private', '/list': '<a href="/job/101/x">סטודנט/ית BI</a><a href="/job/101/x">פרטים</a><a href="/job/102/x">Data Student</a><a href="/job/103/x">מנהל/ת חשבונות</a><h3>משרת סטודנט.ית PMO</h3><p>x</p><a href="/job/104/x">פרטי המשרה</a><a href="/about">סטודנטים</a>', '/job/101/x': ld('תל אביב', 'Acme'), '/job/102/x': ld('כרמיאל', 'Far'), '/job/104/x': ld('חיפה', 'Far2') };
   const srv = require('http').createServer((q, r) => { r.statusCode = pages[q.url] ? 200 : 404; r.end(pages[q.url] || ''); }).listen(0);
   await new Promise(r => srv.once('listening', r));
   const base = `http://127.0.0.1:${srv.address().port}`;
   const src = { name: 'Board', type: 'page', board_site: true, urls: [base + '/list'], job: '/job/(\\d+)/' };
   const listed = await s2.adapters.page(src);
-  assert.deepEqual(listed.map(j => j.title), ['סטודנט/ית BI', 'Data Student']);
+  assert.deepEqual(listed.map(j => j.title), ['סטודנט/ית BI', 'Data Student', 'משרת סטודנט.ית PMO']);
   assert.deepEqual(await listed[0].detail(), { text: 'SQL and Power BI', location: 'תל אביב, IL', company: 'Acme', posted: undefined, title: 'סטודנט/ית BI' });
   await assert.rejects(s2.adapters.page({ ...src, urls: [base + '/private'] }), /robots/);
   fs.writeFileSync(tmp, JSON.stringify({ sources: [src] }));
