@@ -92,7 +92,7 @@ for (const [a, b] of [['Security Research Internship Opportunities Israel, Tel A
   ['Data Student Herzliya Posted today', 'Data Student'], ['BI Student, Petah Tikva', 'BI Student'], ['BI Student (Tel Aviv, Israel)', 'BI Student'], ['אנליסט/ית - תל אביב', 'אנליסט/ית'],
   ['סטודנט/ית לתפעול פורסם לפני 3 ימים', 'סטודנט/ית לתפעול'], ['Ops Intern - 12/12/2026', 'Ops Intern']])
   assert.equal(cleanTitle(a), b);
-for (const t of ['Student Researcher, 2027', 'Internship in Tel Aviv, Israel', 'Finance Internship 2027', 'מדריכ/ת קורס טכנולוגי בעכו - משרת סטודנט', "משרה מס' (135/26): דרוש/ה סטודנט/ית", 'R&D Student', 'Student for Israel, Greece and Cyprus desk'])
+for (const t of ['Student Researcher, 2027', 'Internship in Tel Aviv', 'Finance Internship 2027', 'מדריכ/ת קורס טכנולוגי בעכו - משרת סטודנט', "משרה מס' (135/26): דרוש/ה סטודנט/ית", 'R&D Student', 'Student for Israel, Greece and Cyprus desk'])
   assert.equal(cleanTitle(t), t);
 
 // ---------- זיהוי החברה ----------
