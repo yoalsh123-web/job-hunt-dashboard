@@ -24,8 +24,13 @@
     <div id="alerts" class="alerts no-print" role="status" hidden></div>
 
     <section id="overview" class="tab active">
-      <h2 class="page">סקירה</h2>
-      <dl class="kpis" id="kpis"></dl>
+      <div class="stage">
+        <canvas id="flow" aria-hidden="true"></canvas>
+        <h2><span id="heroNum">0</span> <span id="heroText">משרות פתוחות מתאימות לך</span></h2>
+        <p id="heroSub"></p>
+        <button id="heroGo">למשרות</button>
+        <dl class="kpis" id="kpis"></dl>
+      </div>
       <div class="columns">
         <div><h3 class="block">מחכות להגשה</h3><div id="today"></div></div>
         <div><h3 class="block">המתאימות ביותר מהשבוע האחרון</h3><div id="topJobs" class="joblist"></div></div>
@@ -36,6 +41,9 @@
       <div class="pagehead">
         <h2 class="page">משרות <small id="feedCount"></small></h2>
         <div class="toolbar">
+          <label>הצגה
+            <select id="hiddenFilter"><option value="">מתאימות לי</option><option value="1">הוסתרו בסינון</option></select>
+          </label>
           <label>פורסמה
             <select id="ageFilter"><option value="">בכל זמן</option><option value="7">בשבוע האחרון</option><option value="30">בחודש האחרון</option></select>
           </label>
@@ -67,6 +75,7 @@
         </form>
       </details>
       <div id="board" class="board"></div>
+      <p id="silent" class="silent" hidden></p>
     </section>
 
     <section id="cv" class="tab">
@@ -93,6 +102,7 @@
         <div>
           <h3 class="block no-print">תצוגה</h3>
           <article id="cvPreview" class="cv-page"></article>
+          <p id="cvOver" class="hint no-print" hidden>התוכן ארוך מעמוד אחד. כדאי לקצר שורה או שתיים.</p>
         </div>
       </div>
     </section>
@@ -106,6 +116,8 @@
     </section>
   </main>
 
+  <script src="/motion.js"></script>
+  <script src="/cv.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

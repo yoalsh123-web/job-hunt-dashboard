@@ -63,4 +63,15 @@ assert.deepEqual(b.requestCv(db, `job-${low}`), { status: 'skipped', reason: 'ל
 assert(!b.pendingItems(db).some(i => i.key === `job-${low}`), 'skipped job leaves the inbox');
 assert.deepEqual(b.requestCv(db, `job-${job.id}`), { status: 'ready', cv_id: cv.id });
 assert.throws(() => b.requestCv(db, '../x-1'), /bad key/);
+// חברות שהמשימה זיהתה: נכנסות פעם אחת, ומשרה לא קיימת או מפתח לא תקין לא נכנסים
+const nameless = Number(db.prepare("INSERT INTO jobs (message_id, is_job, score, title, link) VALUES (?, 1, 80, 'Ops Intern', 'https://example.com/jobs/900900')").run(m.lastInsertRowid).lastInsertRowid);
+b.pendingItems(db);
+assert(b.unknownCompanies(db).some(i => i.key === `job-${nameless}`));
+b.importCompanies(db, { companies: { [`job-${nameless}`]: { name: 'Acme', sure: true }, 'job-99999': { name: 'X', sure: true }, '../x': { name: 'Y' } } });
+assert.equal(db.prepare('SELECT COUNT(*) AS n FROM job_company').get().n, 1);
+assert(!b.unknownCompanies(db).some(i => i.key === `job-${nameless}`));
+// משרה שהוסרה מ"להגיש" לא נשלחת לכתיבת קו"ח
+assert(b.pendingItems(db).some(i => i.key === `job-${nameless}`));
+db.prepare("INSERT INTO applications (job_id, title, removed) VALUES (?, 'Ops Intern', 1)").run(nameless);
+assert(!b.pendingItems(db).some(i => i.key === `job-${nameless}`));
 console.log('bridge tests: OK');

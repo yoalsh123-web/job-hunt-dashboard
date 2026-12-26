@@ -8,6 +8,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { tailorCv } = require('./lib/tailor');
 const bridge = require('./lib/bridge');
 const scanner = require('./lib/scanner');
+const curate = require('./lib/curate');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -106,9 +107,14 @@ for (const j of db.prepare("SELECT j.id, m.text FROM jobs j JOIN messages m ON m
   if (day) db.prepare('UPDATE jobs SET posted_at = ? WHERE id = ?').run(day, j.id);
 }
 
+bridge.setup(db);
 bridge.start(db);
 scanner.tidySaved(db);
+curate.sweep(db);
 scanner.start(db);
+
+// הגשה בלי תשובה יורדת מהלוח אחרי שלושה שבועות. השורה נשמרת, כדי שאותה משרה לא תחזור לפיד
+const SILENT = "(a.stage = 'applied' AND COALESCE(a.applied_at, a.updated_at) < datetime('now', '-21 day'))";
 
 const STAGES = ['to_apply', 'applied', 'screening', 'interview', 'offer', 'rejected', 'withdrawn'];
 
@@ -136,10 +142,12 @@ function readJsonFile(p, fallback) { try { return JSON.parse(fs.readFileSync(p, 
 
 // ---------- API ----------
 const routes = {
-  'GET /api/stats': () => db.prepare(`SELECT
+  'GET /api/stats': () => curate.sweep(db) || db.prepare(`SELECT
       (SELECT COUNT(*) FROM jobs WHERE is_job = 1 AND classified_at >= datetime('now','-1 day')) AS jobs_24h,
-      (SELECT COUNT(*) FROM jobs WHERE is_job = 1 AND status IN ('queued','sent','new') AND score >= 60) AS open_matches,
-      (SELECT COUNT(*) FROM applications WHERE stage = 'to_apply') AS to_apply,
+      (SELECT COUNT(*) FROM applications a WHERE ${SILENT}) AS silent,
+      (SELECT COUNT(*) FROM jobs j LEFT JOIN job_curation k ON k.job_id = j.id LEFT JOIN applications a ON a.job_id = j.id
+        WHERE j.is_job = 1 AND j.status <> 'rejected' AND j.score >= 60 AND a.id IS NULL AND ${curate.VISIBLE}) AS open_matches,
+      (SELECT COUNT(*) FROM applications WHERE stage = 'to_apply' AND removed = 0) AS to_apply,
       (SELECT COUNT(*) FROM applications WHERE stage = 'applied' AND applied_at >= datetime('now','-7 day')) AS applied_7d,
       (SELECT COUNT(*) FROM applications WHERE stage IN ('screening','interview')) AS in_process,
       (SELECT COUNT(*) FROM applications WHERE stage = 'offer') AS offers`).get(),
@@ -149,26 +157,34 @@ const routes = {
     const min = Number(url.searchParams.get('min') ?? 60);
     const field = url.searchParams.get('field') || '';
     const showAll = url.searchParams.get('all') === '1';
-    return db.prepare(`
+    const hidden = url.searchParams.get('hidden') === '1';   // משרות שהוסתרו בגלל היקף או סוג, עם הסיבה
+    curate.sweep(db);
+    const rows = db.prepare(`
       SELECT j.id, j.score, j.title, j.location, j.scope, j.field, j.why, j.link, j.source, j.status,
              j.classified_at, j.posted_at, m.group_name, m.text, a.id AS application_id, a.stage,
-             b.company AS brief_company, b.job_he, b.company_he,
+             b.company AS brief_company, b.job_he, b.company_he, k.workload, k.evidence, k.hidden, k.maybe_of, k.company, k.company_sure, k.name,
              (SELECT MAX(c.id) FROM cv_versions c WHERE c.job_id = j.id) AS cv_id
       FROM jobs j
       LEFT JOIN messages m ON m.id = j.message_id
       LEFT JOIN applications a ON a.job_id = j.id
       LEFT JOIN job_briefs b ON b.key = 'job-' || j.id
-      WHERE j.is_job = 1 AND j.score >= ?
+      LEFT JOIN job_curation k ON k.job_id = j.id
+      WHERE k.dup_of IS NULL AND (k.hidden IS NOT NULL) = ? AND j.is_job = 1 AND j.score >= ?
         AND (? = '' OR j.field LIKE '%' || ? || '%')
         AND (? = 1 OR (a.id IS NULL AND j.status <> 'rejected'))
       ORDER BY COALESCE(j.posted_at, date(j.classified_at)) < date('now', '-30 day'), COALESCE(j.posted_at, date(j.classified_at)) DESC, j.score DESC
-      LIMIT 300`).all(min, field, field, showAll ? 1 : 0);
+      LIMIT 300`).all(hidden ? 1 : 0, min, field, field, showAll ? 1 : 0);
+    // איפה עוד פורסמה אותה משרה, ומשרה דומה שלא היינו בטוחים לגביה
+    const copies = db.prepare('SELECT j.link, COALESCE(m.group_name, j.source) AS place FROM job_curation k JOIN jobs j ON j.id = k.job_id LEFT JOIN messages m ON m.id = j.message_id WHERE k.dup_of = ?');
+    const similar = db.prepare('SELECT j.id, j.title, j.link, j.status, a.stage FROM jobs j LEFT JOIN applications a ON a.job_id = j.id WHERE j.id = ?');
+    return rows.map(r => ({ ...r, copies: copies.all(r.id), similar: r.maybe_of ? similar.get(r.maybe_of) : null }));
   },
 
   // דחייה מהירה מהפיד
   'POST /api/jobs/:id/reject': (req, url, id) => {
     const was = db.prepare('SELECT status FROM jobs WHERE id = ?').get(id)?.status;
     db.prepare("UPDATE jobs SET status = 'rejected' WHERE id = ?").run(id);
+    db.prepare("INSERT OR REPLACE INTO job_choices (job_id, choice) VALUES (?, 'rejected')").run(id);
     return { ok: true, was };
   },
   // ביטול דחייה: מחזיר את הסטטוס שהיה לפניה
@@ -176,14 +192,23 @@ const routes = {
     const { status } = await readBody(req);
     if (!['new', 'queued', 'sent'].includes(status)) throw Object.assign(new Error('bad status'), { code: 400 });
     db.prepare("UPDATE jobs SET status = ? WHERE id = ? AND status = 'rejected'").run(status, id);
+    db.prepare("DELETE FROM job_choices WHERE job_id = ? AND choice = 'rejected'").run(id);
+    return { ok: true };
+  },
+  // להציג משרה שהסינון הסתיר
+  'POST /api/jobs/:id/keep': (req, url, id) => {
+    db.prepare("INSERT OR REPLACE INTO job_choices (job_id, choice) VALUES (?, 'keep')").run(id);
     return { ok: true };
   },
 
-  'GET /api/applications': () => db.prepare(`
-      SELECT a.*, j.score, j.posted_at, j.classified_at, b.job_he, b.company_he, b.company AS brief_company FROM applications a
+  // הגשות שמחכות יותר משלושה שבועות לא מוחזרות, אלא אם ביקשו אותן במפורש (?silent=1)
+  'GET /api/applications': (req, url) => db.prepare(`
+      SELECT a.*, k.company AS found_company, k.company_sure, k.name, j.score, j.posted_at, j.classified_at, b.job_he, b.company_he, b.company AS brief_company FROM applications a
       LEFT JOIN jobs j ON j.id = a.job_id
+      LEFT JOIN job_curation k ON k.job_id = a.job_id
       LEFT JOIN job_briefs b ON b.key = CASE WHEN a.job_id IS NOT NULL THEN 'job-' || a.job_id ELSE 'app-' || a.id END
-      ORDER BY CASE a.stage WHEN 'to_apply' THEN 0 ELSE 1 END, a.updated_at DESC`).all(),
+      WHERE a.removed = 0 AND ${SILENT} = ?
+      ORDER BY CASE a.stage WHEN 'to_apply' THEN 0 ELSE 1 END, a.updated_at DESC`).all(url.searchParams.get('silent') === '1' ? 1 : 0),
 
   // הוספה למעקב: מתוך משרה בפיד (job_id) או ידנית
   'POST /api/applications': async req => {
@@ -192,7 +217,7 @@ const routes = {
       const j = db.prepare('SELECT * FROM jobs WHERE id = ?').get(b.job_id);
       if (!j) throw Object.assign(new Error('job not found'), { code: 404 });
       const r = db.prepare(`INSERT OR IGNORE INTO applications (job_id, company, title, link, source)
-                            VALUES (?, ?, ?, ?, ?)`).run(j.id, b.company || null, j.title || 'ללא כותרת', j.link, j.source || 'whatsapp');
+                            VALUES (?, ?, ?, ?, ?)`).run(j.id, b.company || db.prepare('SELECT company FROM job_curation WHERE job_id = ? AND company_sure = 1').get(j.id)?.company || null, j.title || 'ללא כותרת', j.link, j.source || 'whatsapp');
       return { id: Number(r.lastInsertRowid) };
     }
     if (!b.title) throw Object.assign(new Error('title required'), { code: 400 });
@@ -200,6 +225,10 @@ const routes = {
       .run(b.company || null, b.title, b.link || null, b.description || null);
     return { id: Number(r.lastInsertRowid) };
   },
+
+  // הסרת משרה שמחכה להגשה, וביטול ההסרה. בשלבים מתקדמים יש "ויתרתי"
+  'POST /api/applications/:id/remove': (req, url, id) => ({ ok: db.prepare("UPDATE applications SET removed = 1 WHERE id = ? AND stage = 'to_apply'").run(id).changes === 1 }),
+  'POST /api/applications/:id/restore': (req, url, id) => ({ ok: db.prepare('UPDATE applications SET removed = 0 WHERE id = ?').run(id).changes === 1 }),
 
   'PATCH /api/applications/:id': async (req, url, id) => {
     const b = await readBody(req);

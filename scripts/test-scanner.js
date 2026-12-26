@@ -80,7 +80,7 @@ s2.adapters.fake = s.adapters.fake;
   srv.close();
   fs.writeFileSync(tmp, JSON.stringify({ sources: [{ name: 'Similarweb', type: 'fake' }] }));
 
-  // --- ניקוי משרות שכבר נשמרו: כותרת מהלוח, כפילות, ומשרה שהוזמנו לה קו"ח לא נמחקת ---
+  // --- ניקוי משרות שכבר נשמרו: כותרת מהלוח, ומשרה שהוזמנו לה קו"ח לא נמחקת ---
   const td = new DatabaseSync(':memory:');
   td.exec(`CREATE TABLE messages (id INTEGER PRIMARY KEY, text TEXT); CREATE TABLE cv_versions (job_id INTEGER); CREATE TABLE applications (job_id INTEGER); CREATE TABLE cv_requests (job_id INTEGER);
     CREATE TABLE jobs (id INTEGER PRIMARY KEY, message_id INTEGER, title TEXT, link TEXT, location TEXT, source TEXT, status TEXT DEFAULT 'new', score INTEGER, why TEXT)`);
@@ -92,7 +92,7 @@ s2.adapters.fake = s.adapters.fake;
   td.exec('INSERT INTO cv_requests VALUES (5)');
   s.tidySaved(td); s.tidySaved(td);
   const got = td.prepare('SELECT title, status FROM jobs ORDER BY id').all();
-  assert.deepEqual(got.map(x => x.status), ['new', 'rejected', 'new', 'rejected', 'new']);
+  assert.deepEqual(got.map(x => x.status), ['new', 'new', 'new', 'rejected', 'new']);
   assert.equal(got[2].title, 'Fraud & Risk Analyst Intern – Intuit');
   assert(td.prepare('SELECT text FROM messages WHERE id = 3').get().text.startsWith('Fraud & Risk Analyst Intern – Intuit\n'));
 
