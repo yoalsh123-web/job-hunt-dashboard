@@ -74,3 +74,7 @@ details.brief { background:#eff6ff; border-radius:6px; padding:6px 10px; margin:
 details.brief summary { cursor:pointer; color:#1d4ed8; font-weight:600; }
 details.brief p { margin:4px 0; }
 .sources details.brief { margin-bottom:8px; }
+.date { font-size:13px; font-weight:600; margin-top:6px; }
+.date.old { color:#92400e; }
+.tag-old { background:#fef3c7; border-radius:10px; padding:1px 8px; font-size:12px; }
+.card.stale { opacity:.75; }

@@ -22,6 +22,22 @@
     { "name": "Nvidia",       "type": "workday", "host": "nvidia.wd5.myworkdayjobs.com",     "tenant": "nvidia",     "site": "NVIDIAExternalCareerSite", "verified": false },
     { "name": "Intel",        "type": "workday", "host": "intel.wd1.myworkdayjobs.com",      "tenant": "intel",      "site": "External",                 "verified": false },
     { "name": "Salesforce",   "type": "workday", "host": "salesforce.wd12.myworkdayjobs.com","tenant": "salesforce", "site": "External_Career_Site",     "verified": false },
-    { "name": "Dell Technologies", "type": "workday", "host": "dell.wd1.myworkdayjobs.com",  "tenant": "dell",       "site": "External",                 "verified": false }
+    { "name": "Dell Technologies", "type": "workday", "host": "dell.wd1.myworkdayjobs.com",  "tenant": "dell",       "site": "External",                 "verified": false },
+
+    { "name": "NICE",         "type": "greenhouse", "board": "nice",     "verified": true },
+    { "name": "JFrog",        "type": "greenhouse", "board": "jfrog",    "verified": true },
+    { "name": "Pagaya",       "type": "greenhouse", "board": "pagayais", "verified": true },
+    { "name": "Lemonade",     "type": "ashby", "board": "lemonade", "verified": true },
+    { "name": "Armis",        "type": "smartrecruiters", "company": "armis", "verified": true },
+    { "name": "Amazon / AWS", "type": "amazon", "verified": true },
+
+    { "name": "Intuit",    "type": "page", "urls": ["https://jobs.intuit.com/location/israel-jobs/27595/294640/2"], "job": "jobs\\.intuit\\.com/job/.*/(\\d+)", "verified": false },
+    { "name": "Apple",     "type": "page", "emptyOk": true, "browser": true, "urls": ["https://jobs.apple.com/en-il/search?search=student&location=israel-ISR"], "job": "/details/([\\d-]+)/", "verified": false },
+    { "name": "Google",    "type": "page", "emptyOk": true, "browser": true, "urls": ["https://www.google.com/about/careers/applications/jobs/results/?location=Israel&target_level=INTERN_AND_APPRENTICE"], "job": "/jobs/results/(\\d+)-", "verified": false },
+    { "name": "Microsoft", "type": "page", "emptyOk": true, "browser": true, "urls": ["https://apply.careers.microsoft.com/careers?query=student&location=Israel"], "job": "/careers/job/(\\d+)", "verified": false },
+    { "name": "PayPal",    "type": "page", "emptyOk": true, "browser": true, "urls": ["https://paypal.eightfold.ai/careers?query=student&location=Israel"], "job": "/careers/job/(\\d+)", "verified": false },
+
+    { "name": "MisroTech", "type": "page", "board_site": true, "urls": ["https://misrotech.com/en/for/students"], "job": "misrotech\\.com/en/jobs/(\\d+)-", "verified": false },
+    { "name": "דרושים",    "type": "page", "board_site": true, "urls": ["https://www.drushim.co.il/jobs/subcat/88/", "https://www.drushim.co.il/jobs/search/%D7%A1%D7%98%D7%95%D7%93%D7%A0%D7%98%20%D7%90%D7%A0%D7%9C%D7%99%D7%A1%D7%98/", "https://www.drushim.co.il/jobs/search/%D7%A1%D7%98%D7%95%D7%93%D7%A0%D7%98%20%D7%A4%D7%A8%D7%95%D7%99%D7%A7%D7%98%D7%99%D7%9D/"], "job": "drushim\\.co\\.il/job/(\\d+)/", "verified": false }
   ]
 }

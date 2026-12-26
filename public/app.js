@@ -44,14 +44,28 @@ const brief = x => (x.job_he || x.company_he) ? `<details class="brief"><summary
   ${x.job_he ? `<p><strong>המשרה:</strong> ${esc(x.job_he)}</p>` : ''}
   ${x.company_he ? `<p><strong>${esc(x.brief_company || 'החברה')}:</strong> ${esc(x.company_he)}</p>` : ''}</details>` : '';
 
+// תאריך הפרסום אם המקור נתן אותו, אחרת היום שבו המשרה הגיעה אלינו. מעל 30 יום מסומן כישן.
+const OLD_DAYS = 30;
+function jobDate(j) {
+  const day = (j.posted_at || j.classified_at || '').slice(0, 10);
+  if (!day) return { old: false, html: '' };
+  const [y, m, d] = day.split('-').map(Number), now = new Date();
+  const age = Math.max(0, Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(y, m - 1, d)) / 86400_000));
+  const ago = age === 0 ? 'היום' : age === 1 ? 'אתמול' : age === 2 ? 'לפני יומיים' : `לפני ${age} ימים`;
+  const old = age > OLD_DAYS;
+  const tip = j.posted_at ? 'תאריך הפרסום המקורי' : 'תאריך הפרסום המקורי לא ידוע. זה היום שבו המשרה נקלטה';
+  return { old, html: `<div class="date${old ? ' old' : ''}" title="${tip}">${j.posted_at ? 'פורסמה' : 'נקלטה'} ${ago} · ${d}.${m}.${y}${old ? ' <span class="tag-old">ישנה</span>' : ''}</div>` };
+}
+
 // ---------- פיד ----------
 async function loadFeed() {
   const q = new URLSearchParams({ min: $('#minScore').value, field: $('#fieldFilter').value });
   const jobs = await api('/api/jobs?' + q);
-  $('#feedList').innerHTML = jobs.length ? jobs.map(j => `
-    <article class="card" data-id="${j.id}">
+  $('#feedList').innerHTML = jobs.length ? jobs.map(j => { const date = jobDate(j); return `
+    <article class="card${date.old ? ' stale' : ''}" data-id="${j.id}">
       <div class="row"><span class="score s${Math.floor(j.score / 20)}">${j.score}</span>
         <h3>${esc(j.title || 'ללא כותרת')}</h3></div>
+      ${date.html}
       <div class="meta">${esc(j.location)} · ${esc(j.scope)} · ${esc(j.field)} · ${esc(j.group_name || j.source)}</div>
       <p>${esc(j.why)}</p>
       ${brief(j)}
@@ -62,7 +76,7 @@ async function loadFeed() {
         <button data-act="tailor" class="ghost">${j.cv_id ? 'פתח קו״ח' : 'הזמן קו״ח'}</button>
         <button data-act="reject" class="ghost">לא רלוונטי</button>
       </div>
-    </article>`).join('') : '<p class="empty">אין משרות שעומדות בסינון.</p>';
+    </article>`; }).join('') : '<p class="empty">אין משרות שעומדות בסינון.</p>';
 }
 $('#reloadFeed').onclick = loadFeed;
 $('#minScore').onchange = loadFeed;
@@ -82,6 +96,7 @@ function appCard(a) {
   return `<article class="card small" data-id="${a.id}">
     <h3>${esc(a.title)}</h3>
     <div class="meta">${esc(a.company || a.brief_company || '')} ${a.score ? '· ציון ' + a.score : ''}</div>
+    ${jobDate(a).html}
     ${brief(a)}
     ${safeUrl(a.link) ? `<a href="${esc(a.link)}" target="_blank" rel="noopener">לקישור</a>` : ''}
     <select data-act="stage">${STAGES.map(([k, l]) => `<option value="${k}" ${k === a.stage ? 'selected' : ''}>${l}</option>`).join('')}</select>

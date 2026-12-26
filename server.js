@@ -99,6 +99,13 @@ addColumn('cv_versions', 'model', 'TEXT');
 addColumn('applications', 'description', 'TEXT');   // טקסט המשרה, להתאמת קו"ח למשרות שהוזנו ידנית
 addColumn('cv_versions', 'sources', 'TEXT');           // גם כשהגשר כבוי, כדי ש-/api/bridge לא ייפול
 
+scanner.ensurePosted(db);
+// משרות ישנות של המשימה היומית: תאריך הפרסום כתוב בגוף ההודעה
+for (const j of db.prepare("SELECT j.id, m.text FROM jobs j JOIN messages m ON m.id = j.message_id WHERE j.source = 'web-task' AND j.posted_at IS NULL").all()) {
+  const day = scanner.toDay((j.text.match(/^פורסם: (\d{4}-\d{2}-\d{2})/m) || [])[1]);
+  if (day) db.prepare('UPDATE jobs SET posted_at = ? WHERE id = ?').run(day, j.id);
+}
+
 bridge.start(db);
 scanner.start(db);
 
@@ -143,7 +150,7 @@ const routes = {
     const showAll = url.searchParams.get('all') === '1';
     return db.prepare(`
       SELECT j.id, j.score, j.title, j.location, j.scope, j.field, j.why, j.link, j.source, j.status,
-             j.classified_at, m.group_name, m.text, a.id AS application_id, a.stage,
+             j.classified_at, j.posted_at, m.group_name, m.text, a.id AS application_id, a.stage,
              b.company AS brief_company, b.job_he, b.company_he,
              (SELECT MAX(c.id) FROM cv_versions c WHERE c.job_id = j.id) AS cv_id
       FROM jobs j
@@ -153,7 +160,7 @@ const routes = {
       WHERE j.is_job = 1 AND j.score >= ?
         AND (? = '' OR j.field LIKE '%' || ? || '%')
         AND (? = 1 OR (a.id IS NULL AND j.status <> 'rejected'))
-      ORDER BY j.classified_at DESC, j.score DESC
+      ORDER BY COALESCE(j.posted_at, date(j.classified_at)) < date('now', '-30 day'), COALESCE(j.posted_at, date(j.classified_at)) DESC, j.score DESC
       LIMIT 300`).all(min, field, field, showAll ? 1 : 0);
   },
 
@@ -164,7 +171,7 @@ const routes = {
   },
 
   'GET /api/applications': () => db.prepare(`
-      SELECT a.*, j.score, b.job_he, b.company_he, b.company AS brief_company FROM applications a
+      SELECT a.*, j.score, j.posted_at, j.classified_at, b.job_he, b.company_he, b.company AS brief_company FROM applications a
       LEFT JOIN jobs j ON j.id = a.job_id
       LEFT JOIN job_briefs b ON b.key = CASE WHEN a.job_id IS NOT NULL THEN 'job-' || a.job_id ELSE 'app-' || a.id END
       ORDER BY CASE a.stage WHEN 'to_apply' THEN 0 ELSE 1 END, a.updated_at DESC`).all(),
