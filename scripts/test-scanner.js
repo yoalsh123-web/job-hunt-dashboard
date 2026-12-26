@@ -26,6 +26,13 @@ assert(r.keep && r.fields.includes('BI'), 'hebrew BI');
 assert(ev('Data Student', 'Israel').keep, 'israel no city kept');
 assert.equal(s.htmlToText('&lt;p&gt;Hello &amp;amp; bye&lt;/p&gt;'), 'Hello & bye');
 
+assert(!ev('סטודנט/ית דאטה', 'כרמיאל, IL').keep, 'karmiel out');
+// --- robots.txt ---
+const rb = 'User-agent: BadBot\nDisallow: /\n\nUser-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /*?*area=\nDisallow: /en/*page=';
+assert(s.robotsAllows(rb, '/en/for/students')); assert(!s.robotsAllows(rb, '/api/x'));
+assert(!s.robotsAllows(rb, '/jobs/search/?area=3')); assert(!s.robotsAllows(rb, '/en/for/students?page=2'));
+assert(s.robotsAllows('', '/x'));
+
 // --- הכנסה ל-DB, כפילויות מול הבוט, וריצה שנייה בלי כפילויות ---
 const db = new DatabaseSync(':memory:');
 db.exec(`CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, wa_id TEXT, group_name TEXT NOT NULL, text TEXT NOT NULL, fingerprint TEXT NOT NULL, duplicate INTEGER NOT NULL DEFAULT 0, received_at TEXT NOT NULL DEFAULT (datetime('now')));
@@ -51,6 +58,23 @@ s2.adapters.fake = s.adapters.fake;
 
 (async () => {
   const quiet = () => {};
+  // --- מתאם דף משרות: רשימה בלי API, פרטים מ-JSON-LD, ורק משרות סטודנט ---
+  const ld = (city, org) => `<script type="application/ld+json">${JSON.stringify({ '@type': 'JobPosting', description: '<p>SQL and Power BI</p>', hiringOrganization: { name: org }, jobLocation: { address: { addressLocality: city, addressCountry: 'IL' } } })}</script>`;
+  const pages = { '/robots.txt': 'User-agent: *\nDisallow: /private', '/list': '<a href="/job/101/x">סטודנט/ית BI</a><a href="/job/101/x">פרטים</a><a href="/job/102/x">Data Student</a><a href="/job/103/x">מנהל/ת חשבונות</a><a href="/about">סטודנטים</a>', '/job/101/x': ld('תל אביב', 'Acme'), '/job/102/x': ld('כרמיאל', 'Far') };
+  const srv = require('http').createServer((q, r) => { r.statusCode = pages[q.url] ? 200 : 404; r.end(pages[q.url] || ''); }).listen(0);
+  await new Promise(r => srv.once('listening', r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const src = { name: 'Board', type: 'page', board_site: true, urls: [base + '/list'], job: '/job/(\\d+)/' };
+  const listed = await s2.adapters.page(src);
+  assert.deepEqual(listed.map(j => j.title), ['סטודנט/ית BI', 'Data Student']);
+  assert.deepEqual(await listed[0].detail(), { text: 'SQL and Power BI', location: 'תל אביב, IL', company: 'Acme' });
+  await assert.rejects(s2.adapters.page({ ...src, urls: [base + '/private'] }), /robots/);
+  fs.writeFileSync(tmp, JSON.stringify({ sources: [src] }));
+  const pg = await s2.scan(new DatabaseSync(':memory:'), { dryRun: true, log: quiet });
+  assert.deepEqual(pg.inserted.map(i => [i.company, i.score >= 60]), [['Acme', true]], JSON.stringify(pg));
+  srv.close();
+  fs.writeFileSync(tmp, JSON.stringify({ sources: [{ name: 'Similarweb', type: 'fake' }] }));
+
   const a = await s2.scan(db, { log: quiet });
   assert.equal(a.inserted.length, 2, 'two inserted: ' + JSON.stringify(a.inserted));
   assert.equal(a.duplicates, 1, 'one duplicate vs bot');
