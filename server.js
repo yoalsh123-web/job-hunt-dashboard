@@ -163,7 +163,7 @@ const routes = {
       SELECT j.id, j.score, j.title, j.location, j.scope, j.field, j.why, j.link, j.source, j.status,
              j.classified_at, j.posted_at, m.group_name, m.text, a.id AS application_id, a.stage,
              b.company AS brief_company, b.job_he, b.company_he, k.workload, k.evidence, k.hidden, k.maybe_of, k.company, k.company_sure, k.name,
-             (SELECT MAX(c.id) FROM cv_versions c WHERE c.job_id = j.id) AS cv_id
+             ${curate.cvOf('j.id')} AS cv_id
       FROM jobs j
       LEFT JOIN messages m ON m.id = j.message_id
       LEFT JOIN applications a ON a.job_id = j.id
@@ -203,7 +203,7 @@ const routes = {
 
   // הגשות שמחכות יותר משלושה שבועות לא מוחזרות, אלא אם ביקשו אותן במפורש (?silent=1)
   'GET /api/applications': (req, url) => db.prepare(`
-      SELECT a.*, k.company AS found_company, k.company_sure, k.name, j.score, j.posted_at, j.classified_at, b.job_he, b.company_he, b.company AS brief_company FROM applications a
+      SELECT a.*, COALESCE(a.cv_id, ${curate.cvOf('a.job_id')}) AS cv_id, k.company AS found_company, k.company_sure, k.name, j.score, j.posted_at, j.classified_at, b.job_he, b.company_he, b.company AS brief_company FROM applications a
       LEFT JOIN jobs j ON j.id = a.job_id
       LEFT JOIN job_curation k ON k.job_id = a.job_id
       LEFT JOIN job_briefs b ON b.key = CASE WHEN a.job_id IS NOT NULL THEN 'job-' || a.job_id ELSE 'app-' || a.id END
