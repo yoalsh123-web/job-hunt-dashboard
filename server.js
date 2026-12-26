@@ -107,6 +107,7 @@ for (const j of db.prepare("SELECT j.id, m.text FROM jobs j JOIN messages m ON m
 }
 
 bridge.start(db);
+scanner.tidySaved(db);
 scanner.start(db);
 
 const STAGES = ['to_apply', 'applied', 'screening', 'interview', 'offer', 'rejected', 'withdrawn'];
