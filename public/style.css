@@ -1,44 +1,176 @@
-:root { --bg:#f6f7f9; --card:#fff; --ink:#1d2330; --muted:#6b7280; --line:#e5e7eb; --accent:#2563eb; }
-* { box-sizing: border-box; }
-body { margin:0; font-family: "Segoe UI", Arial, sans-serif; background:var(--bg); color:var(--ink); direction:rtl; }
-header { background:var(--card); border-bottom:1px solid var(--line); padding:12px 20px; position:sticky; top:0; z-index:1; }
-h1 { margin:0 0 8px; font-size:20px; }
-nav button { background:none; border:none; padding:8px 12px; cursor:pointer; font-size:15px; border-radius:6px; color:var(--ink); }
-nav button.active { background:var(--accent); color:#fff; }
-nav button:disabled { color:#b0b5bd; cursor:default; }
-main { padding:20px; max-width:1400px; margin:auto; }
+@font-face { font-family:Plex; font-weight:400; font-display:swap; src:url(/fonts/plex-hebrew-400.woff2) format('woff2'); unicode-range:U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F; }
+@font-face { font-family:Plex; font-weight:500; font-display:swap; src:url(/fonts/plex-hebrew-500.woff2) format('woff2'); unicode-range:U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F; }
+@font-face { font-family:Plex; font-weight:600; font-display:swap; src:url(/fonts/plex-hebrew-600.woff2) format('woff2'); unicode-range:U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F; }
+@font-face { font-family:Plex; font-weight:400; font-display:swap; src:url(/fonts/plex-latin-400.woff2) format('woff2'); unicode-range:U+0000-00FF,U+2011-206F,U+20AC,U+2122; }
+@font-face { font-family:Plex; font-weight:500; font-display:swap; src:url(/fonts/plex-latin-500.woff2) format('woff2'); unicode-range:U+0000-00FF,U+2011-206F,U+20AC,U+2122; }
+@font-face { font-family:Plex; font-weight:600; font-display:swap; src:url(/fonts/plex-latin-600.woff2) format('woff2'); unicode-range:U+0000-00FF,U+2011-206F,U+20AC,U+2122; }
+:root {
+  color-scheme: light dark;
+  --bg:#f1f4f3; --card:#fff; --sunk:#e8edeb; --ink:#18231f; --muted:#56645f; --line:#d9e0dd;
+  --accent:#0f6256; --on-accent:#fff; --pick:#dcebe7; --warn:#8a4b08; --warn-bg:#fbefdc; --bad:#a32020; --bad-bg:#fbeaea;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg:#121917; --card:#1a2320; --sunk:#232e2a; --ink:#e4ebe8; --muted:#9fafa9; --line:#303d38;
+    --accent:#7cc9b8; --on-accent:#0d1f1b; --pick:#25403a; --warn:#eab976; --warn-bg:#3a2c18; --bad:#f2a3a3; --bad-bg:#3d2222;
+  }
+}
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+body { margin:0; font:400 16px/1.55 Plex, "Segoe UI", Arial, sans-serif; background:var(--bg); color:var(--ink); }
+a { color:var(--accent); text-underline-offset:.2em; }
+:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.detail:focus { outline:none; }
+
+/* מסגרת: תפריט בצד, תוכן */
+.side { position:fixed; inset-block:0; inset-inline-start:0; width:200px; padding:24px 12px; display:flex; flex-direction:column; gap:20px; border-inline-end:1px solid var(--line); }
+.side h1 { margin:0 12px; font-size:19px; font-weight:600; }
+nav { display:flex; flex-direction:column; gap:2px; flex:1; }
+nav button { background:none; color:var(--ink); text-align:start; padding:9px 12px; }
+nav button:hover { background:var(--sunk); }
+nav button.active { background:var(--pick); color:var(--accent); font-weight:600; }
+nav .later { margin-top:auto; padding:0 12px; font-size:14px; color:var(--muted); }
+main { margin-inline-start:200px; padding:24px 28px 40px; }
 .tab { display:none; } .tab.active { display:block; }
-.kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:20px; }
-.kpi { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; }
-.kpi .v { font-size:28px; font-weight:700; } .kpi .l { color:var(--muted); font-size:13px; }
-.toolbar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:14px; }
-input, select, textarea, button { font:inherit; padding:7px 10px; border:1px solid var(--line); border-radius:6px; }
-button { background:var(--accent); color:#fff; border:none; cursor:pointer; }
-button.ghost { background:#eef0f3; color:var(--ink); }
-.cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:12px; }
-.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; }
-.card h3 { margin:0; font-size:16px; } .card p { margin:8px 0; }
-.card .row { display:flex; gap:10px; align-items:center; }
-.meta { color:var(--muted); font-size:13px; margin-top:4px; }
-.actions { display:flex; gap:8px; align-items:center; margin-top:10px; }
-.score { font-weight:700; padding:2px 8px; border-radius:12px; background:#eef0f3; }
-.score.s3 { background:#fef3c7; } .score.s4, .score.s5 { background:#dcfce7; }
-pre { white-space:pre-wrap; font-family:inherit; font-size:13px; background:#f9fafb; padding:8px; border-radius:6px; }
-.board { display:grid; grid-template-columns:repeat(7,minmax(200px,1fr)); gap:10px; overflow-x:auto; }
-.col { background:#eef0f3; border-radius:10px; padding:8px; min-height:200px; }
-.col h2 { font-size:15px; margin:4px 4px 8px; } .col small { color:var(--muted); }
-.card.small { margin-bottom:8px; padding:10px; display:flex; flex-direction:column; gap:6px; }
-.split { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
-.kb { max-height:75vh; overflow:auto; }
-textarea, #cvLabel { width:100%; margin-bottom:8px; }
+.page { margin:0; font-size:26px; font-weight:600; line-height:1.3; }
+.block { margin:0 0 10px; font-size:18px; font-weight:600; }
+small { color:var(--muted); font-weight:400; font-size:.85em; }
+.pagehead { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 24px; margin-bottom:16px; }
+
+/* פקדים */
+input, select, textarea, button, .btn { font:inherit; color:inherit; border-radius:8px; }
+input, select, textarea { padding:7px 10px; background:var(--card); border:1px solid var(--line); }
+input[type=number] { width:76px; }
+button, .btn { display:inline-block; padding:8px 14px; border:0; background:var(--accent); color:var(--on-accent); font-weight:500; text-decoration:none; cursor:pointer; }
+button:hover, .btn:hover { filter:brightness(1.08); }
+button:disabled { opacity:.6; cursor:default; }
+.ghost { background:var(--sunk); color:var(--ink); }
+.ghost:hover { filter:brightness(.96); }
+.quiet { background:none; color:var(--muted); }
+.quiet:hover { background:var(--sunk); }
+.toolbar, .actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+.toolbar label { display:flex; align-items:center; gap:7px; font-size:15px; color:var(--muted); }
+.toolbar :is(input, select) { color:var(--ink); }
+.meta { color:var(--muted); font-size:14px; }
 .hint, .empty { color:var(--muted); }
-table { width:100%; border-collapse:collapse; background:var(--card); }
-th, td { padding:8px; border-bottom:1px solid var(--line); text-align:right; font-size:14px; }
-@media (max-width: 800px) { .split { grid-template-columns:1fr; } }
-.notes { background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:10px 14px; margin-bottom:14px; font-size:14px; }
-.notes ul { margin:6px 0; padding-inline-start:20px; }
-.toast { position:fixed; bottom:20px; left:20px; background:#1d2330; color:#fff; padding:10px 16px; border-radius:8px; z-index:9; }
-details { margin-top:14px; }
+summary { cursor:pointer; }
+pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; font-size:15px; }
+
+/* סקירה */
+.kpis { display:flex; flex-wrap:wrap; gap:16px 44px; margin:18px 0 30px; }
+.kpis div { display:flex; flex-direction:column-reverse; }
+.kpis dt { color:var(--muted); font-size:15px; }
+.kpis dd { margin:0; font-size:32px; font-weight:600; line-height:1.2; font-variant-numeric:tabular-nums; }
+.columns { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap:28px; align-items:start; }
+#today { display:grid; gap:10px; }
+
+/* רשימת משרות */
+.joblist { display:flex; flex-direction:column; background:var(--card); border-radius:12px; overflow:hidden; }
+.joblist h3 { margin:0; padding:14px 16px 6px; font-size:15px; font-weight:600; }
+.joblist .empty { padding:0 16px; }
+.jobrow { display:grid; grid-template-columns:34px 1fr auto; gap:2px 10px; align-items:baseline; width:100%; padding:11px 16px; background:none; color:var(--ink); text-align:start; font-weight:400; border-radius:0; border-bottom:1px solid var(--line); }
+.jobrow:last-child { border-bottom:0; }
+.jobrow:hover { background:var(--bg); filter:none; }
+.jobrow[aria-current] { background:var(--pick); }
+.jobrow:focus-visible { outline-offset:-2px; }
+.jobrow .name { font-weight:500; line-height:1.4; overflow-wrap:anywhere; }
+.jobrow .when { font-size:14px; color:var(--muted); white-space:nowrap; }
+.jobrow .meta { grid-column:2 / -1; }
+.jobrow .score { font-weight:600; font-variant-numeric:tabular-nums; color:var(--muted); }
+.jobrow .score.high { color:var(--accent); }
+.jobrow.old .name { color:var(--muted); font-weight:400; }
+.jobrow.old .when, .date.old { color:var(--warn); }
+
+/* שולחן מיון: רשימה לצד משרה פתוחה, כל צד נגלל לבד */
+.desk { display:grid; grid-template-columns:minmax(300px, 5fr) minmax(0, 7fr); gap:16px; }
+.desk .joblist, .detail { height:calc(100vh - 110px); min-height:420px; overflow:auto; }
+.desk .joblist { display:block; }
+.detail { background:var(--card); border-radius:12px; padding:24px 28px; }
+.detail > * { max-width:72ch; }
+.detail h3 { margin:0 0 4px; font-size:24px; font-weight:600; line-height:1.3; overflow-wrap:anywhere; }
+.detail h4 { margin:22px 0 4px; font-size:16px; font-weight:600; }
+.detail p { margin:0; }
+.detail .actions { margin:18px 0; }
+.back { display:none; }
+.date { font-size:15px; font-weight:500; }
+.facts { display:flex; flex-wrap:wrap; gap:12px 32px; margin:0; }
+.facts dt { font-size:14px; color:var(--muted); }
+.facts dd { margin:0; font-weight:500; }
+
+/* מעקב הגשות */
+.add { margin:14px 0 18px; }
+.add summary { color:var(--accent); font-weight:500; }
+.form { display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; margin-top:12px; max-width:860px; }
+.form label { display:grid; gap:4px; font-size:15px; color:var(--muted); }
+.form :is(input, textarea) { width:100%; margin:0; color:var(--ink); }
+.form .wide { grid-column:1 / -1; }
+.form button { justify-self:start; }
+.board { display:flex; gap:14px; overflow-x:auto; align-items:flex-start; padding-bottom:12px; }
+.col { flex:0 0 264px; }
+.col.none { flex-basis:104px; color:var(--muted); }
+.col h3 { margin:0 0 10px; font-size:16px; font-weight:600; }
+.app { background:var(--card); border-radius:12px; padding:14px; }
+.col .app + .app { margin-top:10px; }
+.app h4 { margin:0; font-size:16px; font-weight:600; line-height:1.4; overflow-wrap:anywhere; }
+.app label { display:grid; grid-template-columns:72px 1fr; align-items:center; gap:8px; margin-top:8px; font-size:14px; color:var(--muted); }
+.app :is(input, select) { width:100%; min-width:0; padding:5px 8px; color:var(--ink); background:var(--bg); }
+.app .actions { margin-top:12px; font-size:15px; }
+.app .actions button { padding:6px 12px; }
+details.brief { margin-top:8px; font-size:15px; }
+details.brief summary { color:var(--accent); font-weight:500; }
+details.brief p { margin:4px 0; }
+
+/* עורך קו"ח */
+.split { display:grid; grid-template-columns:1fr 1fr; gap:28px; }
+.split textarea, #cvLabel { width:100%; margin-bottom:8px; }
+.split .block:not(:first-child) { margin-top:26px; }
+.split details { margin-top:14px; }
+.kb { max-height:75vh; overflow:auto; background:var(--card); border-radius:8px; padding:12px; }
+.notes, .sources { background:var(--card); border-radius:12px; padding:14px 16px; margin-top:16px; font-size:15px; }
+.notes { background:var(--warn-bg); }
+.notes ul, .sources ul { margin:6px 0; padding-inline-start:20px; }
+.sources h3 { margin:0 0 6px; font-size:16px; font-weight:600; }
+.sources .ok { color:var(--accent); } .sources .bad { color:var(--bad); }
+.tag { font-size:14px; font-weight:600; }
+.quote { background:var(--bg); border-radius:6px; padding:4px 8px; margin-top:4px; }
+table.src td { vertical-align:top; padding:8px 6px; }
+table.src tr.bad { background:var(--bad-bg); color:var(--ink); }
+
+/* חברות */
+.table-wrap { overflow-x:auto; background:var(--card); border-radius:12px; }
+.table-wrap .empty { padding:0 16px; }
+table { width:100%; border-collapse:collapse; }
+th, td { padding:10px 14px; border-bottom:1px solid var(--line); text-align:start; font-size:15px; }
+th { color:var(--muted); font-weight:500; }
+tr:last-child td { border-bottom:0; }
+
+/* תקלות והודעות */
+.alerts { background:var(--bad-bg); color:var(--bad); border-radius:12px; padding:12px 16px; margin-bottom:18px; font-size:15px; display:flex; flex-direction:column; gap:6px; }
+.alerts button { align-self:flex-start; }
+.toast { position:fixed; bottom:20px; inset-inline-end:20px; z-index:9; display:flex; align-items:center; gap:14px; max-width:min(440px, calc(100vw - 32px)); padding:11px 16px; border-radius:10px; background:var(--ink); color:var(--bg); }
+.toast button { padding:4px 10px; background:var(--bg); color:var(--ink); }
+
+@media (max-width: 1100px) { .split { grid-template-columns:1fr; } }
+@media (max-width: 900px) {
+  .side { position:sticky; top:0; z-index:2; width:auto; padding:12px 0 8px; gap:6px; background:var(--bg); border:0; border-bottom:1px solid var(--line); }
+  .side h1 { margin:0 16px; font-size:17px; }
+  nav { flex-direction:row; overflow-x:auto; padding:2px 10px; }
+  nav button { flex:none; padding:9px 11px; }
+  nav .later { display:none; }
+  main { margin:0; padding:18px 14px 80px; }
+  .kpis { display:grid; grid-template-columns:repeat(3, 1fr); gap:16px 12px; }
+  .kpis dd { font-size:26px; } .kpis dt { font-size:14px; line-height:1.35; }
+  .desk { display:block; }
+  .desk .joblist, .detail { height:auto; min-height:0; overflow:visible; }
+  .detail { display:none; padding:16px; }
+  .reading :is(.joblist, .pagehead) { display:none; } .reading .detail { display:block; }
+  .back { display:inline-block; margin-bottom:14px; }
+  .form { grid-template-columns:1fr; }
+  .board { flex-direction:column; align-items:stretch; }
+  .col, .col.none { flex:none; } .col.none { display:none; }
+  .cv-page { padding:18px; }
+}
+
 /* עמוד קו"ח: A4, נקי להדפסה */
 .cv-page { background:#fff; border:1px solid var(--line); border-radius:8px; padding:28px 34px; min-height:600px;
   font-family: Calibri, "Segoe UI", Arial, sans-serif; font-size:13px; line-height:1.45; color:#111; }
@@ -58,23 +190,5 @@ details { margin-top:14px; }
   .split { display:block; }
   .cv-page { border:none; padding:0; min-height:0; }
 }
-.alerts { background:#fef2f2; border-bottom:1px solid #fecaca; color:#991b1b; padding:8px 20px; font-size:14px; display:flex; flex-direction:column; gap:4px; }
-.alerts[hidden] { display:none; }
-.alerts button { align-self:flex-start; }
-.sources { background:#fff; border:1px solid var(--line); border-radius:8px; padding:10px 14px; margin-bottom:14px; font-size:13px; }
-.sources h3 { margin:0 0 6px; font-size:14px; }
-.sources .ok { color:#166534; } .sources .bad { color:#991b1b; }
-table.src td { vertical-align:top; border-bottom:1px solid var(--line); padding:6px; text-align:start; }
-table.src tr.bad { background:#fef2f2; }
-.tag { font-size:12px; font-weight:600; }
-.quote { background:#f9fafb; border-inline-start:3px solid #d1d5db; padding:2px 6px; margin-top:3px; }
 .cv-page .unverified { background:#fee2e2; outline:1px dashed #dc2626; }
-@media print { .cv-page .unverified { background:none; outline:none; } }
-details.brief { background:#eff6ff; border-radius:6px; padding:6px 10px; margin:6px 0; font-size:13px; }
-details.brief summary { cursor:pointer; color:#1d4ed8; font-weight:600; }
-details.brief p { margin:4px 0; }
-.sources details.brief { margin-bottom:8px; }
-.date { font-size:13px; font-weight:600; margin-top:6px; }
-.date.old { color:#92400e; }
-.tag-old { background:#fef3c7; border-radius:10px; padding:1px 8px; font-size:12px; }
-.card.stale { opacity:.75; }
+@media print { main { margin:0 !important; } .cv-page .unverified { background:none; outline:none; } }
