@@ -20,9 +20,10 @@ const loaders = { overview: loadOverview, feed: loadFeed, tracker: loadBoard, cv
 $('#tabs').addEventListener('click', e => {
   const b = e.target.closest('button[data-tab]');
   if (!b || b.disabled) return;
-  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('active', x === b));
+  document.querySelectorAll('#tabs button').forEach(x => { x.classList.toggle('active', x === b); x === b ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'); });
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.id === b.dataset.tab));
   history.replaceState(null, '', '#' + b.dataset.tab);
+  window.scrollTo(0, 0);
   loaders[b.dataset.tab]?.();
 });
 
@@ -33,12 +34,22 @@ async function loadOverview() {
     ['משרות ב־24 שעות', s.jobs_24h], ['התאמות פתוחות', s.open_matches], ['ממתינות להגשה', s.to_apply],
     ['הוגשו השבוע', s.applied_7d], ['בתהליך', s.in_process], ['הצעות', s.offers]
   ];
-  $('#kpis').innerHTML = kpis.map(([l, v]) => `<div class="kpi"><div class="v">${v ?? 0}</div><div class="l">${l}</div></div>`).join('');
+  $('#kpis').innerHTML = kpis.map(([l, v]) => `<div><dt>${l}</dt><dd>${v ?? 0}</dd></div>`).join('');
   const apps = (await api('/api/applications')).filter(a => a.stage === 'to_apply');
   $('#today').innerHTML = apps.length
     ? apps.map(appCard).join('')
-    : '<p class="empty">אין משרות שממתינות להגשה. עבור לפיד המשרות והוסף כמה.</p>';
+    : '<p class="empty">אין משרות שממתינות להגשה. בחר משרה ולחץ ״הוספה להגשה״.</p>';
+  jobs = await api('/api/jobs?min=60');
+  const top = jobs.filter(j => jobDate(j).age <= 7).sort((a, b) => b.score - a.score).slice(0, 6);
+  $('#topJobs').innerHTML = top.length ? top.map(jobRow).join('') : '<p class="empty">אין משרות חדשות מהשבוע האחרון.</p>';
 }
+$('#topJobs').addEventListener('click', e => {
+  const row = e.target.closest('.jobrow');
+  if (!row) return;
+  selected = Number(row.dataset.id); reading = true;
+  $('#ageFilter').value = ''; $('#fieldFilter').value = ''; $('#minScore').value = 60;
+  $('#tabs button[data-tab="feed"]').click();
+});
 
 const brief = x => (x.job_he || x.company_he) ? `<details class="brief"><summary>על המשרה והחברה</summary>
   ${x.job_he ? `<p><strong>המשרה:</strong> ${esc(x.job_he)}</p>` : ''}
@@ -48,61 +59,131 @@ const brief = x => (x.job_he || x.company_he) ? `<details class="brief"><summary
 const OLD_DAYS = 30;
 function jobDate(j) {
   const day = (j.posted_at || j.classified_at || '').slice(0, 10);
-  if (!day) return { old: false, html: '' };
+  if (!day) return { age: Infinity, old: false, ago: '', html: '' };
   const [y, m, d] = day.split('-').map(Number), now = new Date();
   const age = Math.max(0, Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(y, m - 1, d)) / 86400_000));
   const ago = age === 0 ? 'היום' : age === 1 ? 'אתמול' : age === 2 ? 'לפני יומיים' : `לפני ${age} ימים`;
   const old = age > OLD_DAYS;
   const tip = j.posted_at ? 'תאריך הפרסום המקורי' : 'תאריך הפרסום המקורי לא ידוע. זה היום שבו המשרה נקלטה';
-  return { old, html: `<div class="date${old ? ' old' : ''}" title="${tip}">${j.posted_at ? 'פורסמה' : 'נקלטה'} ${ago} · ${d}.${m}.${y}${old ? ' <span class="tag-old">ישנה</span>' : ''}</div>` };
+  return { age, old, ago, html: `<div class="date${old ? ' old' : ''}" title="${tip}">${j.posted_at ? 'פורסמה' : 'נקלטה'} ${ago}, ${d}.${m}.${y}</div>` };
 }
 
-// ---------- פיד ----------
+// ---------- משרות: רשימה לצד משרה פתוחה ----------
+let jobs = [], selected = null, reading = false;   // reading: בטלפון מוצגת המשרה במקום הרשימה
+const orders = new Map();                          // מצב הזמנות קו"ח, כדי שהכפתור יישאר נכון גם אחרי ציור מחדש
+const cvLabel = (key, cvId) => cvId ? 'פתח קו״ח' : orders.get(key) || 'הזמן קו״ח';
+const join = arr => arr.filter(Boolean).map(x => `<bdi>${esc(x)}</bdi>`).join(' · ');
+
+function jobRow(j) {
+  const d = jobDate(j);
+  return `<button class="jobrow${d.old ? ' old' : ''}" data-id="${j.id}"${j.id === selected ? ' aria-current="true"' : ''}>
+    <span class="score${j.score >= 80 ? ' high' : ''}" title="ציון התאמה מתוך 100">${j.score}</span>
+    <span class="name"><bdi>${esc(j.title || 'ללא כותרת')}</bdi></span>
+    <span class="when">${d.ago}</span>
+    <span class="meta">${join([j.brief_company, j.location, j.field])}</span></button>`;
+}
+const AGES = [['מהשבוע האחרון', 7], ['מהחודש האחרון', OLD_DAYS], ['ישנות מחודש, כנראה פחות רלוונטיות', Infinity]];
+function visibleJobs() {
+  const max = Number($('#ageFilter').value) || Infinity;
+  return jobs.filter(j => jobDate(j).age <= max);
+}
+function renderFeed() {
+  const list = visibleJobs();
+  if (!list.some(j => j.id === selected)) { selected = list[0]?.id ?? null; reading = false; }
+  let from = -1;
+  $('#feedList').innerHTML = AGES.map(([label, max]) => {
+    const part = list.filter(j => { const a = jobDate(j).age; return a > from && a <= max; });
+    from = max;
+    return part.length ? `<h3>${label} <small>${part.length}</small></h3>${part.map(jobRow).join('')}` : '';
+  }).join('') || '<p class="empty">אין משרות שעומדות בסינון. אפשר להוריד את הציון המינימלי או להרחיב את התאריכים.</p>';
+  $('#feedCount').textContent = list.length;
+  renderDetail();
+}
+function renderDetail() {
+  const j = jobs.find(x => x.id === selected), box = $('#jobDetail');
+  $('#feed').classList.toggle('reading', reading && !!j);
+  box.hidden = !j;
+  if (!j) return;
+  const facts = [['חברה', j.brief_company], ['מיקום', j.location], ['היקף', j.scope], ['תחום', j.field], ['מקור', j.group_name || j.source]].filter(f => f[1]);
+  box.innerHTML = `
+    <button class="ghost back" data-act="back">חזרה לרשימה</button>
+    <h3><bdi>${esc(j.title || 'ללא כותרת')}</bdi></h3>
+    ${jobDate(j).html}
+    <div class="actions">
+      <button data-act="track">הוספה להגשה</button>
+      <button data-act="tailor" class="ghost">${cvLabel('job-' + j.id, j.cv_id)}</button>
+      ${safeUrl(j.link) ? `<a class="ghost btn" href="${esc(j.link)}" target="_blank" rel="noopener">למודעה המקורית</a>` : ''}
+      <button data-act="reject" class="ghost quiet">לא רלוונטי</button>
+    </div>
+    <dl class="facts"><div><dt>התאמה</dt><dd>${j.score} מתוך 100</dd></div>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd><bdi>${esc(v)}</bdi></dd></div>`).join('')}</dl>
+    ${j.why ? `<h4>למה היא מתאימה</h4><p>${esc(j.why)}</p>` : ''}
+    ${j.job_he ? `<h4>על המשרה</h4><p>${esc(j.job_he)}</p>` : ''}
+    ${j.company_he ? `<h4>על החברה</h4><p>${esc(j.company_he)}</p>` : ''}
+    <h4>ההודעה המקורית</h4><pre dir="auto">${esc(j.text)}</pre>`;
+}
 async function loadFeed() {
-  const q = new URLSearchParams({ min: $('#minScore').value, field: $('#fieldFilter').value });
-  const jobs = await api('/api/jobs?' + q);
-  $('#feedList').innerHTML = jobs.length ? jobs.map(j => { const date = jobDate(j); return `
-    <article class="card${date.old ? ' stale' : ''}" data-id="${j.id}">
-      <div class="row"><span class="score s${Math.floor(j.score / 20)}">${j.score}</span>
-        <h3>${esc(j.title || 'ללא כותרת')}</h3></div>
-      ${date.html}
-      <div class="meta">${esc(j.location)} · ${esc(j.scope)} · ${esc(j.field)} · ${esc(j.group_name || j.source)}</div>
-      <p>${esc(j.why)}</p>
-      ${brief(j)}
-      <details><summary>ההודעה המקורית</summary><pre>${esc(j.text)}</pre></details>
-      <div class="actions">
-        ${safeUrl(j.link) ? `<a href="${esc(j.link)}" target="_blank" rel="noopener">לקישור</a>` : ''}
-        <button data-act="track">להגשה</button>
-        <button data-act="tailor" class="ghost">${j.cv_id ? 'פתח קו״ח' : 'הזמן קו״ח'}</button>
-        <button data-act="reject" class="ghost">לא רלוונטי</button>
-      </div>
-    </article>`; }).join('') : '<p class="empty">אין משרות שעומדות בסינון.</p>';
+  jobs = await api('/api/jobs?' + new URLSearchParams({ min: $('#minScore').value, field: $('#fieldFilter').value }));
+  renderFeed();
+  if (!matchMedia('(max-width: 900px)').matches) $('#feedList .jobrow[aria-current]')?.scrollIntoView({ block: 'nearest' });
 }
 $('#reloadFeed').onclick = loadFeed;
 $('#minScore').onchange = loadFeed;
 $('#fieldFilter').onchange = loadFeed;
-$('#feedList').addEventListener('click', async e => {
-  const b = e.target.closest('button[data-act]');
+$('#ageFilter').onchange = renderFeed;
+$('#feedList').addEventListener('click', e => {
+  const row = e.target.closest('.jobrow');
+  if (!row) return;
+  selected = Number(row.dataset.id); reading = true;
+  $('#feedList [aria-current]')?.removeAttribute('aria-current');
+  row.setAttribute('aria-current', 'true');
+  renderDetail();
+  if (matchMedia('(max-width: 900px)').matches) { window.scrollTo(0, 0); $('#jobDetail').focus({ preventScroll: true }); }
+  else $('#jobDetail').scrollTop = 0;
+});
+// מוציא משרה מהרשימה ועובר לבאה בתור
+function dropJob(id) {
+  const list = visibleJobs(), i = list.findIndex(j => j.id === id);
+  selected = (list[i + 1] || list[i - 1])?.id ?? null;
+  jobs = jobs.filter(j => j.id !== id);
+  reading = false;
+  renderFeed();
+  const row = $('#feedList .jobrow[aria-current]');
+  row?.focus({ preventScroll: true }); row?.scrollIntoView({ block: 'nearest' });
+}
+$('#jobDetail').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-act]'), id = selected;
   if (!b) return;
-  const id = Number(b.closest('.card').dataset.id);
+  if (b.dataset.act === 'back') { reading = false; renderDetail(); return $('#feedList .jobrow[aria-current]')?.focus(); }
   if (b.dataset.act === 'tailor') return requestCv({ job_id: id }, b);
-  if (b.dataset.act === 'track') await api('/api/applications', { method: 'POST', body: { job_id: id } });
-  if (b.dataset.act === 'reject') await api(`/api/jobs/${id}/reject`, { method: 'POST' });
-  b.closest('.card').remove();
+  b.disabled = true;
+  try {
+    if (b.dataset.act === 'track') {
+      await api('/api/applications', { method: 'POST', body: { job_id: id } });
+      dropJob(id); alertBox('המשרה נוספה למעקב, בעמודה ״להגיש״');
+    }
+    if (b.dataset.act === 'reject') {
+      const { was } = await api(`/api/jobs/${id}/reject`, { method: 'POST' });
+      dropJob(id);
+      alertBox('המשרה הוסרה', ['ביטול', async () => {
+        await api(`/api/jobs/${id}/restore`, { method: 'POST', body: { status: was } });
+        selected = id; loadFeed();
+      }]);
+    }
+  } catch (err) { b.disabled = false; alertBox('הפעולה נכשלה: ' + err.message); }
 });
 
 // ---------- מעקב הגשות ----------
 function appCard(a) {
-  return `<article class="card small" data-id="${a.id}">
-    <h3>${esc(a.title)}</h3>
-    <div class="meta">${esc(a.company || a.brief_company || '')} ${a.score ? '· ציון ' + a.score : ''}</div>
+  return `<article class="app" data-id="${a.id}">
+    <h4><bdi>${esc(a.title)}</bdi></h4>
+    <div class="meta">${join([a.company || a.brief_company, a.score ? 'ציון ' + a.score : ''])}</div>
     ${jobDate(a).html}
     ${brief(a)}
-    ${safeUrl(a.link) ? `<a href="${esc(a.link)}" target="_blank" rel="noopener">לקישור</a>` : ''}
-    <select data-act="stage">${STAGES.map(([k, l]) => `<option value="${k}" ${k === a.stage ? 'selected' : ''}>${l}</option>`).join('')}</select>
-    <input data-act="next" placeholder="צעד הבא" value="${esc(a.next_step || '')}">
+    <label>שלב <select data-act="stage">${STAGES.map(([k, l]) => `<option value="${k}" ${k === a.stage ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label>צעד הבא <input data-act="next" value="${esc(a.next_step || '')}"></label>
     <div class="actions">
-      <button data-act="tailor" class="ghost">${a.cv_id ? 'פתח קו״ח' : 'הזמן קו״ח'}</button>
+      <button data-act="tailor" class="ghost">${cvLabel(a.job_id ? 'job-' + a.job_id : 'app-' + a.id, a.cv_id)}</button>
+      ${safeUrl(a.link) ? `<a href="${esc(a.link)}" target="_blank" rel="noopener">למודעה</a>` : ''}
     </div>
   </article>`;
 }
@@ -110,20 +191,20 @@ async function loadBoard() {
   const apps = await api('/api/applications');
   $('#board').innerHTML = STAGES.map(([k, l]) => {
     const list = apps.filter(a => a.stage === k);
-    return `<div class="col"><h2>${l} <small>${list.length}</small></h2>${list.map(appCard).join('')}</div>`;
+    return `<div class="col${list.length ? '' : ' none'}"><h3>${l} <small>${list.length}</small></h3>${list.map(appCard).join('')}</div>`;
   }).join('');
 }
 document.addEventListener('change', async e => {
-  const el = e.target, card = el.closest('.card.small');
+  const el = e.target, card = el.closest('.app');
   if (!card || !el.dataset.act) return;
   const id = card.dataset.id;
-  if (el.dataset.act === 'stage') { await api(`/api/applications/${id}`, { method: 'PATCH', body: { stage: el.value } }); loadBoard(); }
+  if (el.dataset.act === 'stage') { await api(`/api/applications/${id}`, { method: 'PATCH', body: { stage: el.value } }); $('#overview').classList.contains('active') ? loadOverview() : loadBoard(); }
   if (el.dataset.act === 'next') await api(`/api/applications/${id}`, { method: 'PATCH', body: { next_step: el.value } });
 });
 document.addEventListener('click', e => {
-  const b = e.target.closest('.card.small button[data-act]');
+  const b = e.target.closest('.app button[data-act]');
   if (!b) return;
-  if (b.dataset.act === 'tailor') requestCv({ application_id: Number(b.closest('.card').dataset.id) }, b);
+  if (b.dataset.act === 'tailor') requestCv({ application_id: Number(b.closest('.app').dataset.id) }, b);
 });
 $('#manualApp').onsubmit = async e => {
   e.preventDefault();
@@ -177,7 +258,7 @@ function renderSources(raw) {
   badLines = (s?.lines || []).filter(l => l.verdict === 'unsupported' || l.verdict === 'quote_not_found')
     .map(l => String(l.cv).replace(/\*\*/g, '').replace(/\s+/g, ' ').trim());
   if (!s) return;
-  if (s.error) { box.innerHTML = `<div class="bad">⚠ ${esc(s.error)}</div>`; return; }
+  if (s.error) { box.innerHTML = `<div class="bad">${esc(s.error)}</div>`; return; }
   const list = (title, arr) => arr?.length ? `<strong>${title}</strong><ul>${arr.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
   const c = s.check || {};
   box.innerHTML = `
@@ -218,22 +299,38 @@ async function requestCv(source, btn) {
     const r = await api('/api/cv/request', { method: 'POST', body: source });
     if (r.status === 'ready') return await openCv(r.cv_id);
     alertBox(ORDER_TEXT[r.status](r));
-    if (r.status === 'running') { btn.textContent = 'בהכנה…'; return await watchOrder(r.key, btn); }
-    if (r.status === 'queued') btn.textContent = 'בתור לבוקר';
+    setOrder(r.key, r.status, btn);
+    if (r.status === 'running') watchOrder(r.key, btn);
   } catch (e) { alertBox('ההזמנה נכשלה: ' + e.message); }
   finally { btn.disabled = false; }
 }
+const ORDER_LABEL = { running: 'בהכנה…', queued: 'בתור לבוקר', ready: 'פתח קו״ח' };
+function setOrder(key, status, btn) {
+  if (key && ORDER_LABEL[status]) orders.set(key, ORDER_LABEL[status]); else orders.delete(key);
+  btn.textContent = ORDER_LABEL[status] || 'הזמן קו״ח';
+  if (key === 'job-' + selected) renderDetail();
+}
+const watching = new Set();
 async function watchOrder(key, btn) {
+  if (watching.has(key)) return;
+  watching.add(key);
   for (;;) {
     await new Promise(r => setTimeout(r, 20_000));
     const r = await api('/api/cv/request?key=' + encodeURIComponent(key)).catch(() => ({ status: 'running' }));
     if (r.status === 'running') continue;
-    btn.textContent = r.status === 'ready' ? 'פתח קו״ח' : r.status === 'queued' ? 'בתור לבוקר' : 'הזמן קו״ח';
+    watching.delete(key); setOrder(key, r.status, btn);
     return alertBox(r.status === 'ready' ? 'הקו״ח מוכנים. לחץ ״פתח קו״ח״' : ORDER_TEXT[r.status](r));
   }
 }
-function alertBox(msg) {
-  const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg;
+// הודעה קצרה בתחתית המסך. action = [שם הכפתור, פעולה], למשל ביטול
+function alertBox(msg, action) {
+  document.querySelector('.toast')?.remove();
+  const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = msg;
+  if (action) {
+    const b = document.createElement('button'); b.textContent = action[0];
+    b.onclick = () => { d.remove(); action[1](); };
+    d.append(b);
+  }
   document.body.append(d); setTimeout(() => d.remove(), 12000);
 }
 $('#cvContent').addEventListener('input', renderPreview);
@@ -261,16 +358,21 @@ $('#printCv').onclick = () => {
 };
 
 // ---------- חברות ----------
-async function loadCompanies() {
-  const list = await api('/api/companies');
+let companies = [];
+async function loadCompanies() { companies = await api('/api/companies'); renderCompanies(); }
+function renderCompanies() {
+  const q = $('#companySearch').value.trim().toLowerCase();
+  const list = companies.filter(c => !q || [c.name, c.category, c.sector, c.location].join(' ').toLowerCase().includes(q));
+  $('#companyCount').textContent = list.length;
   $('#companyList').innerHTML = list.length ? `<table>
     <thead><tr><th>חברה</th><th>סוג</th><th>תחום</th><th>מיקום</th><th>התאמה</th><th>פלטפורמה</th></tr></thead>
     <tbody>${list.map(c => `<tr>
-      <td>${safeUrl(c.careers_url) ? `<a href="${esc(c.careers_url)}" target="_blank" rel="noopener">${esc(c.name)}</a>` : esc(c.name)}</td>
+      <td>${safeUrl(c.careers_url) ? `<a href="${esc(c.careers_url)}" target="_blank" rel="noopener"><bdi>${esc(c.name)}</bdi></a>` : `<bdi>${esc(c.name)}</bdi>`}</td>
       <td>${esc(c.category)}</td><td>${esc(c.sector)}</td><td>${esc(c.location)}</td>
-      <td>${esc(c.fit)}</td><td>${esc(c.platform)}</td></tr>`).join('')}</tbody></table>`
-    : '<p class="empty">רשימת החברות לא נמצאה. שים אותה ב-private/companies.json</p>';
+      <td>${esc(c.fit)}</td><td><bdi>${esc(c.platform)}</bdi></td></tr>`).join('')}</tbody></table>`
+    : `<p class="empty">${companies.length ? 'אין חברה שמתאימה לחיפוש.' : 'רשימת החברות לא נמצאה. שים אותה ב-private/companies.json'}</p>`;
 }
+$('#companySearch').oninput = renderCompanies;
 
 // ---------- פס תקלות (גשר + משימה מתוזמנת) ----------
 async function checkAlerts() {
@@ -278,7 +380,7 @@ async function checkAlerts() {
     const b = await api('/api/bridge');
     const list = b.problems || [];
     $('#alerts').hidden = !list.length;
-    $('#alerts').innerHTML = list.map(p => `<div>⚠ ${esc(p)}</div>`).join('') +
+    $('#alerts').innerHTML = list.map(p => `<div>${esc(p)}</div>`).join('') +
       (list.length ? '<button id="retrySync" class="ghost">סנכרן עכשיו</button>' : '');
   } catch (e) {
     $('#alerts').hidden = false;
@@ -296,4 +398,4 @@ const [hashTab, hashId] = location.hash.slice(1).split('/');
 const start = document.querySelector(`#tabs button[data-tab="${hashTab}"]`) || document.querySelector('#tabs button');
 start.click();
 if (hashTab === 'cv' && /^\d+$/.test(hashId || '')) openCv(hashId);   // קישור ישיר לגרסה: /#cv/12
-window.addEventListener('error', err => { $('#kpis').innerHTML = `<p class="empty">שגיאה: ${esc(err.message)}</p>`; });
+window.addEventListener('error', err => { alertBox('שגיאה: ' + err.message); });

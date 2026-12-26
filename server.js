@@ -166,7 +166,15 @@ const routes = {
 
   // דחייה מהירה מהפיד
   'POST /api/jobs/:id/reject': (req, url, id) => {
+    const was = db.prepare('SELECT status FROM jobs WHERE id = ?').get(id)?.status;
     db.prepare("UPDATE jobs SET status = 'rejected' WHERE id = ?").run(id);
+    return { ok: true, was };
+  },
+  // ביטול דחייה: מחזיר את הסטטוס שהיה לפניה
+  'POST /api/jobs/:id/restore': async (req, url, id) => {
+    const { status } = await readBody(req);
+    if (!['new', 'queued', 'sent'].includes(status)) throw Object.assign(new Error('bad status'), { code: 400 });
+    db.prepare("UPDATE jobs SET status = ? WHERE id = ? AND status = 'rejected'").run(status, id);
     return { ok: true };
   },
 
@@ -296,7 +304,7 @@ function match(method, pathname) {
   return null;
 }
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 
 http.createServer(async (req, res) => {
   if (!authorized(req)) {
