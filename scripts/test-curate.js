@@ -117,4 +117,29 @@ assert.equal(row(9).company, 'Shop'); assert.equal(row(9).company_sure, 0, 'comp
 assert.equal(row(14).company, null);
 db.exec("INSERT INTO job_company VALUES (14, 'Found Ltd', 1)"); c.sweep(db);
 assert.equal(row(14).company, 'Found Ltd'); assert.equal(row(14).company_sure, 1);
+// ---------- מה המודעה דורשת ----------
+const { demands } = require('../lib/demands');
+for (const t of ['We are looking for MSc or PhD students to join us', 'You are currently enrolled in a Master’s degree in Statistics', 'סטודנט.ית לתואר שני בהנדסת מכונות', 'Open to PhD candidates'])
+  assert.ok(demands(t).advanced, t);
+for (const t of ["Currently pursuing a bachelor's or master's degree", 'BSc/MSc student with at least 3 semesters remaining', 'Pursuing a B.Sc.\\M.Sc. in Computer Science', 'B.Sc. or M.Sc. student in Electronics', 'Undergraduate or graduate students',
+  'המלצה ללימודי תואר שני', 'Masterschool student advisor', 'Webmaster student', 'BSc student\nPreferred Qualifications\n• A student for Master’s or PhD in optics', 'MSc student – advantage', 'סטודנט.ית לתואר שני – יתרון', 'Data Student'])
+  assert.deepEqual(demands(t), { advanced: null, warnings: [] }, t);
+const labels = t => demands(t).warnings.map(w => w.label);
+assert.deepEqual(labels('Holds a BSc in Physics\nLooking for MSc students'), ['ייתכן שמיועדת לתואר מתקדם'], 'mixed signals: shown with a warning');
+for (const t of ['סטודנט בשנה האחרונה ללימודים', "Students in the last year of their Bachelor's degree", 'penultimate or final year of a degree', 'suitable for final-year students', "סטודנט שנה ד'"])
+  assert.deepEqual(labels(t), ['נדרשת שנה מתקדמת בתואר'], t);
+for (const t of ['Third-year B.Sc. student', 'in your 3rd year of studies', 'Electrical Engineering, third year or above', "סטודנט/ית שנה ג' ומעלה", 'שנה שלישית'])
+  assert.deepEqual(labels(t), ['נדרשת שנה שלישית'], t);
+for (const t of ['available at least 4 days a week', 'זמינות ל-4 ימי עבודה לפחות', 'זמינות לעבודה 4 ימים בשבוע', '4-5 days per week', 'ארבעה ימים בשבוע'])
+  assert.deepEqual(labels(t), ['4 ימים בשבוע או יותר'], t);
+for (const t of ['second or third year student', "שנה ב' או ג'", "שנה ב'-ג'", 'second year student', 'at least 4 semesters remaining', 'We grew a lot in the last year', 'בשנה האחרונה גדלנו פי שניים', 'final-year project', '3-4 days a week', '3 days a week', 'up to 4 days a week', '24/7 shifts', '3 days from the office',
+  'Third year student - advantage', '3-4 ימים בשבוע', 'עד 4 ימים בשבוע'])
+  assert.deepEqual(labels(t), [], t);
+add(40, 'Research Student – Labs', 'תל אביב', 'https://labs.example/j/40040', 'scanner:page', 'We are seeking MSc or PhD students.');
+add(41, 'Planning Student – Plant', 'תל אביב', 'https://plant.example/j/41041', 'scanner:page', 'Third-year B.Sc. student. At least 4 days a week.');
+c.sweep(db, { force: true });
+assert.equal(row(40).hidden, 'לסטודנטים לתואר שני או שלישי');
+assert.equal(row(41).hidden, null); assert.equal(JSON.parse(row(41).warnings).length, 2);
+db.exec("INSERT INTO job_choices (job_id, choice) VALUES (40, 'keep')"); c.sweep(db, { force: true });
+assert.equal(row(40).hidden, null, 'kept by hand'); assert.equal(JSON.parse(row(40).warnings)[0].label, 'לתואר שני או שלישי בלבד');
 console.log('curate tests: OK');

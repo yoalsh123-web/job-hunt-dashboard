@@ -108,7 +108,7 @@ function jobRow(j) {
     <span class="score${j.score >= 80 ? ' high' : ''}" title="ציון התאמה מתוך 100">${j.score}</span>
     <span class="name"><bdi>${esc(title)}</bdi></span>
     <span class="when">${d.ago}</span>
-    <span class="meta">${j.company ? `<b><bdi>${esc(company(j))}</bdi></b>` : 'חברה לא ידועה'} · ${join([j.hidden, j.location, j.field])}</span></button>
+    <span class="meta">${j.company ? `<b><bdi>${esc(company(j))}</bdi></b>` : 'חברה לא ידועה'} · ${join([j.hidden, j.location, j.field])}${j.warnings?.length ? `<span class="heed">שים לב: ${join(j.warnings.map(w => w.label))}</span>` : ''}</span></button>
     ${removeBtn(`data-remove="${j.id}"`, title)}</div>`;
 }
 const AGES = [['מהשבוע האחרון', 7], ['מהחודש האחרון', OLD_DAYS], ['ישנות מחודש, כנראה פחות רלוונטיות', Infinity]];
@@ -141,6 +141,7 @@ function renderDetail() {
     <div class="lead">${scoreRing(j.score)}<div><h3><bdi>${esc(j.name || j.title || 'ללא כותרת')}</bdi></h3>${jobDate(j).html}</div></div>
     ${j.hidden ? `<p class="flag">הוסתרה מהרשימה: ${esc(j.hidden)}. <button data-act="keep" class="ghost">הצג בכל זאת</button></p>` : ''}
     ${j.similar ? `<p class="flag">דומה למשרה אחרת${j.similar.stage ? ' שכבר במעקב' : j.similar.status === 'rejected' ? ' שכבר סימנת כלא רלוונטית' : ''}, ואולי זו אותה אחת: ${safeUrl(j.similar.link) ? `<a href="${esc(j.similar.link)}" target="_blank" rel="noopener"><bdi>${esc(j.similar.title)}</bdi></a>` : `<bdi>${esc(j.similar.title)}</bdi>`}</p>` : ''}
+    ${(j.warnings || []).map(w => `<p class="flag">שים לב, ${esc(w.label)}. כך כתוב במודעה: ״<bdi>${esc(w.quote)}</bdi>״</p>`).join('')}
     <div class="actions">
       <button data-act="track">הוספה להגשה</button>
       <button data-act="tailor" class="ghost">${cvLabel('job-' + j.id, j.cv_id)}</button>
