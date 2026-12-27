@@ -258,7 +258,7 @@ const routes = {
     return { id: Number(r.lastInsertRowid) };
   },
 
-  // הזמנת קו"ח בלי API: פותח קו"ח קיים, מסביר דילוג, או מפעיל את משימת Claude (ובלי טוקן: תור למשימת הבוקר)
+  // הזמנת קו"ח בלי API: פותח קו"ח קיים, מסביר דילוג, או מפעיל את משימת Claude (ובלי טוקן: תור לריצה הקרובה של המשימה היומית)
   'POST /api/cv/request': async req => {
     const b = await readBody(req);
     let key = `job-${Number(b.job_id)}`;
@@ -293,7 +293,7 @@ const routes = {
     try { out = await tailorCv({ kb, jobText, lang: b.lang === 'he' ? 'he' : 'en' }); }
     catch (e) {
       if (e.status === 401 || /authentication|api key|apiKey/i.test(e.message))
-        throw Object.assign(new Error('אין מפתח API. הקו״ח יוכן אוטומטית במשימת הבוקר'), { code: 400 });
+        throw Object.assign(new Error('אין מפתח API. אפשר להזמין קו״ח בכפתור שליד המשרה'), { code: 400 });
       throw e;
     }
     const label = `${title} · ${b.lang === 'he' ? 'HE' : 'EN'}`;

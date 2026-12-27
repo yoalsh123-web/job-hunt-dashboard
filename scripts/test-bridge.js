@@ -43,8 +43,9 @@ const cv = db.prepare("SELECT * FROM cv_versions WHERE source_key = 'web-aaaaaa1
 assert.equal(cv.job_id, job.id);
 assert(db.prepare("SELECT 1 FROM job_briefs WHERE key = 'web-aaaaaa1' AND job_id = ?").get(job.id), 'brief linked');
 
-// משרות של המשימה לא חוזרות לתיבה (המשימה כבר מכינה להן קו"ח)
-assert(!b.pendingItems(db).some(i => i.key === `job-${job.id}`), 'web-task job not pending');
+// קו"ח רק בדרישה: בלי לחיצה שום משרה לא נשלחת לכתיבה, גם אם הציון גבוה
+assert.deepEqual(b.pendingItems(db), [], 'nothing is written without an order');
+b.requestCv(db, 'job-1');
 // בלי עמודת page_text (בסיס נתונים ישן): אין שדה page
 assert(!b.pendingItems(db).some(i => 'page' in i), 'no page field without column');
 // עם טקסט דף המשרה שהבוט קרא: עובר לתיבה כדי שהמשימה תעבוד מול המודעה המלאה
@@ -52,12 +53,13 @@ db.exec('ALTER TABLE jobs ADD COLUMN page_text TEXT; ALTER TABLE jobs ADD COLUMN
 db.prepare("UPDATE jobs SET page_text = 'Full post: student, 2 days a week' WHERE id = 1").run();
 const p1 = b.pendingItems(db).find(i => i.key === 'job-1');
 assert.equal(p1.page, 'Full post: student, 2 days a week');
+assert(Date.now() - Date.parse(p1.ordered_at) < 60_000, 'order time is UTC');
 assert.equal(p1.page_url, 'https://example.com/jobs/1?utm=wa', 'page_url falls back to link');
-// הזמנת קו"ח ידנית: נכנסת לתיבה גם כשהציון נמוך והמשרה ישנה, וקודמת לשאר
+// הזמנת קו"ח ידנית: נכנסת לתיבה גם כשהציון נמוך והמשרה ישנה
 const low = Number(db.prepare("INSERT INTO jobs (message_id, is_job, score, title, classified_at) VALUES (1, 1, 20, 'Old', datetime('now','-90 day'))").run().lastInsertRowid);
 assert(!b.pendingItems(db).some(i => i.key === `job-${low}`), 'old low-score job not pending');
 assert.deepEqual(b.requestCv(db, `job-${low}`), { status: 'queued', error: null });
-assert.equal(b.pendingItems(db)[0].key, `job-${low}`, 'requested job comes first');
+assert(b.pendingItems(db).some(i => i.key === `job-${low}`), 'requested job is in the inbox');
 put(`cvs/job-${low}.skip`, 'לא משרת סטודנט');
 assert.deepEqual(b.requestCv(db, `job-${low}`), { status: 'skipped', reason: 'לא משרת סטודנט' });
 assert(!b.pendingItems(db).some(i => i.key === `job-${low}`), 'skipped job leaves the inbox');
@@ -71,6 +73,7 @@ b.importCompanies(db, { companies: { [`job-${nameless}`]: { name: 'Acme', sure: 
 assert.equal(db.prepare('SELECT COUNT(*) AS n FROM job_company').get().n, 1);
 assert(!b.unknownCompanies(db).some(i => i.key === `job-${nameless}`));
 // משרה שהוסרה מ"להגיש" לא נשלחת לכתיבת קו"ח
+b.requestCv(db, `job-${nameless}`);
 assert(b.pendingItems(db).some(i => i.key === `job-${nameless}`));
 db.prepare("INSERT INTO applications (job_id, title, removed) VALUES (?, 'Ops Intern', 1)").run(nameless);
 assert(!b.pendingItems(db).some(i => i.key === `job-${nameless}`));
@@ -79,4 +82,9 @@ put('cvs/job-99901.skip', 'כפילות של web-aaaaaa1: אותה מודעה');
 assert.deepEqual(b.orderStatus(db, 'job-99901'), { status: 'ready', cv_id: cv.id });
 put('cvs/job-99902.skip', 'אותה משרה כמו job-424242');
 assert.equal(b.orderStatus(db, 'job-99902').status, 'skipped');
+// כרטיס ידני: נכנס לתיבה רק אחרי הזמנה
+const card = Number(db.prepare("INSERT INTO applications (title, description) VALUES ('Manual', 'Full text')").run().lastInsertRowid);
+assert(!b.pendingItems(db).some(i => i.key === `app-${card}`));
+b.requestCv(db, `app-${card}`);
+assert(b.pendingItems(db).find(i => i.key === `app-${card}`).ordered_at);
 console.log('bridge tests: OK');
