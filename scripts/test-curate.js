@@ -6,10 +6,10 @@ const c = require('../lib/curate');
 // ---------- היקף ----------
 const scope = t => c.workload(t).scope;
 for (const t of ['The internship is part time, at least 3 days a week', "You'll work full-time during the summer and part-time during the semester", 'positions of 20 hours per week', 'at least 3 shifts a week',
-  'זמינות ל-4 ימים בשבוע', 'שלוש פעמים בשבוע, כולל לילות', '3-4 ימי עבודה בשבוע', 'היקף משרה: 50% משרה', 'משרה חלקית', 'Availability for 2-3 days per week', 'עד 120 שעות בחודש', 'a 24-hour work week'])
+  'זמינות ל-4 ימים בשבוע', 'שלוש פעמים בשבוע, כולל לילות', '3-4 ימי עבודה בשבוע', 'היקף משרה: 50% משרה', 'משרה חלקית', 'Availability for 2-3 days per week', 'עד 120 שעות בחודש', 'a 24-hour work week', 'משרה מלאה / חלקית', 'משמרות גמישות, משרה מלאה או חלקית'])
   assert.equal(scope(t), 'part', t);
 for (const t of ['Amazon internships are full-time (40 hours per week)', 'Employment type: Full-time', 'Full Time', 'היקף משרה: מלאה', 'דרוש סטודנט במשרה מלאה', '5 days a week', 'חמישה ימים בשבוע',
-  "Available to work full-time for either 3 or 6 months during 2027, you'll gain hands-on experience", 'a full-time, 12-month internship', 'You will work on a full-time basis', 'a 40-hour work week', '180 שעות בחודש'])
+  "Available to work full-time for either 3 or 6 months during 2027, you'll gain hands-on experience", 'a full-time, 12-month internship', 'You will work on a full-time basis', 'a 40-hour work week', '180 שעות בחודש', '• Status: Full-time'])
   assert.equal(scope(t), 'full', t);
 for (const t of ['pathway to full-time employment', 'could lead to a full-time career', 'full-time student at a university', 'אפשרות למעבר למשרה מלאה', 'hybrid: 3 days a week from the office', '3 days in the office per week', 'Data Student', '24/7 availability',
   'Option to work full-time after graduation', 'able to work full-time upon graduation', 'must be available for full-time studies', 'experience with full-stack work for 3 months', 'not available to work full-time', 'on-call 24 hours'])
