@@ -33,4 +33,9 @@ const s = verifySources({ lines: [line('Reads 9 feeds', 'that reads 9 feeds and 
   line('Reads 9 feeds', 'that reads 9 feeds and saved', { quotes_more: ['also not there at all'] }), line('+1 555 777 | a@b.example', 'Built a Node.js service')] }, kb);
 assert.deepEqual(s.lines.map(l => l.verdict), ['reworded', 'claim', 'quote_not_found', 'quote_not_found', 'reworded']);
 assert.deepEqual(s.check, { total: 5, ok: 2, problems: 2, claims: 1 });
+// מילות מפתח: סופרים רק מה שבאמת כתוב בקו"ח, גם אם המשימה דיווחה אחרת
+const { checkKeywords } = require('../lib/verify');
+const kw = checkKeywords({ review: { keywords: [{ term: 'Power BI' }, { term: 'SQL', in_cv: true }, { term: 'data' }] } }, '- **Tools:** Power BI, NoSQL, database').review.keywords;
+assert.deepEqual(kw.map(k => k.found), [true, false, false]);
+assert.deepEqual(checkKeywords({ lines: [] }, 'x'), { lines: [] });
 console.log('verify tests: OK');

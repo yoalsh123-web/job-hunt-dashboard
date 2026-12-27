@@ -22,7 +22,7 @@ WhatsApp groups ──► job-bot (Node, Baileys) ──► LLM scoring (0-100) 
 - **Application tracker** – kanban from *to apply* → *applied* → *screening* → *interview* → *offer*, with a next-step note per card.
 - **One-click CV tailoring** – from any job in the feed or tracker, Claude writes a one-page CV from a personal knowledge base, using only facts it contains, in English or Hebrew. It also lists the gaps against the post. Edit, save as a version, print to PDF.
 - **Companies** – target list for the career-site scanner.
-- **Career-site scanner** – every 6 hours it reads the public job APIs of Greenhouse, SmartRecruiters, Comeet and Workday for the companies in `scanner/sources.json`, keeps only student roles in central Israel, scores them with transparent keyword rules (no LLM), drops posts the WhatsApp bot already caught (same link, job id, or company + title), and writes them into the same `jobs` table. From there the feed, tracker and morning CV task treat them exactly like bot jobs. `npm run scan -- --dry-run` shows what it would add.
+- **Career-site scanner** – every 6 hours it reads the public job APIs of Greenhouse, SmartRecruiters, Comeet and Workday for the companies in `scanner/sources.json`, keeps only student roles in central Israel, scores them with transparent keyword rules (no LLM), drops posts the WhatsApp bot already caught (same link, job id, or company + title), and writes them into the same `jobs` table. From there the feed, tracker and CV button treat them exactly like bot jobs. `npm run scan -- --dry-run` shows what it would add.
 
 | Feed | Tracker |
 |---|---|
@@ -30,7 +30,7 @@ WhatsApp groups ──► job-bot (Node, Baileys) ──► LLM scoring (0-100) 
 
 ## Design choices
 - **One dependency.** Node 22's built-in `node:http` and `node:sqlite`, vanilla JS, no build step; the only package is the Anthropic SDK.
-- **Two ways to tailor.** Instantly through the Claude API, or with no API key at all: the server drops pending jobs into a private git "mailbox" repo, a daily scheduled Claude task writes a CV for each one, and the server pulls them back in (`lib/bridge.js`, `bridge-template/`). Sync or task failures show up as a red banner in the dashboard.
+- **Two ways to tailor.** Instantly through the Claude API, or with no API key at all: a click drops the job into a private git "mailbox" repo and starts a scheduled Claude task that writes the CV, rereads it as a recruiter, and pushes it back for the server to import (`lib/bridge.js`, `bridge-template/`). Sync or task failures show up as a red banner in the dashboard.
 - **Grounded generation.** The knowledge base is the single source of truth and is prompt-cached; the model is told to leave out anything it can't support and report it as a gap instead.
 - **One database.** The dashboard reads the bot's `jobs.db` directly (WAL mode) and adds its own `applications` and `cv_versions` tables, so there is no sync layer.
 - **Private by default.** Binds to `127.0.0.1` and is reached over an SSH tunnel; refuses to start on a public interface without a password. Personal files (knowledge base, CVs) live in a git-ignored `private/` folder, and a CI check blocks private files and secrets from ever being committed.

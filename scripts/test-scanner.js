@@ -113,6 +113,8 @@ s2.adapters.fake = s.adapters.fake;
   db.exec('CREATE TABLE cv_versions (id INTEGER PRIMARY KEY, job_id INTEGER, label TEXT, content TEXT)');
   db.exec('CREATE TABLE applications (id INTEGER PRIMARY KEY, job_id INTEGER, title TEXT, company TEXT, link TEXT, description TEXT, cv_id INTEGER, stage TEXT)');
   require("../lib/bridge").setup(db);
+  assert.equal(bridge.pendingItems(db).length, 0, 'no CV without an order');
+  db.prepare('INSERT INTO cv_requests (job_id) VALUES (?)').run(rows.find(x => /BI Developer/.test(x.title)).id);
   const pending = bridge.pendingItems(db);
   assert(pending.some(p => /BI Developer/.test(p.title) && p.text.includes('Power BI')), 'bridge picks scanner job with text');
   const dry = await s2.scan(new DatabaseSync(':memory:'), { dryRun: true, log: quiet });

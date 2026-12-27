@@ -328,6 +328,15 @@ function markBadLines() {
 }
 // מה נכתב, מה שונה ולמה, ומקור לכל שורה. ירוק = הציטוט נמצא במאגר הידע, אדום = לא נמצא או לא מבוסס.
 const VERDICT = { verbatim: ['מילה במילה', 'ok'], reworded: ['ניסוח מחדש', 'ok'], quote_not_found: ['הציטוט לא נמצא במאגר', 'bad'], unsupported: ['לא מבוסס', 'bad'], claim: ['לתקן לפני הגשה', 'bad'] };
+// מילות המפתח מהמודעה שנמצאות בקו"ח, אלה שחסרות ולמה, ומה כל קריאת ביקורת שינתה
+function review(r) {
+  const words = Array.isArray(r?.keywords) ? r.keywords : [], reads = Array.isArray(r?.reads) ? r.reads : [];
+  const missing = words.filter(k => !k.found);
+  return (words.length ? `<strong>מילות מפתח מהמודעה: ${words.length - missing.length} מתוך ${words.length} מופיעות</strong>
+      <p>${words.filter(k => k.found).map(k => `<bdi>${esc(k.term)}</bdi>`).join(', ')}</p>
+      ${missing.length ? `<p>לא מופיעות:</p><ul>${missing.map(k => `<li><bdi>${esc(k.term)}</bdi>${k.must ? ' (חובה במודעה)' : ''}${k.why_he ? ': ' + esc(k.why_he) : ''}</li>`).join('')}</ul>` : ''}` : '')
+    + (reads.length ? `<details><summary>קריאות הביקורת (${reads.length})</summary><ul>${reads.map(x => `<li><b>${esc(x.as_he)}:</b> ${esc(x.found_he)}${x.changed_he ? ' <b>שונה:</b> ' + esc(x.changed_he) : ''}</li>`).join('')}</ul></details>` : '');
+}
 function renderSources(raw) {
   const box = $('#cvSources');
   let s = null;
@@ -345,6 +354,7 @@ function renderSources(raw) {
     ${bad ? `<ul class="bad">${(s.lines || []).flatMap(l => l.issues || []).filter((x, i, a) => a.indexOf(x) === i).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     ${brief({ ...s, brief_company: s.company })}
     ${s.summary_he ? `<p>${esc(s.summary_he)}</p>` : ''}
+    ${review(s.review)}
     ${list('מה שונה ולמה', s.changes_he)}${list('מה הושמט', s.omitted_he)}
     <details ${bad ? 'open' : ''}><summary>מקור לכל שורה</summary>
       <table class="src">${(s.lines || []).map(l => {
@@ -367,13 +377,13 @@ async function openCv(id) {
 }
 // source = { job_id } | { application_id }. משימת Claude כותבת את הקו"ח ברקע, והדף בודק כל 20 שניות אם הם מוכנים.
 const ORDER_TEXT = {
-  running: () => 'הקו״ח בהכנה. זה לוקח כמה דקות, ותופיע הודעה כשיהיו מוכנים',
-  queued: r => (r.error ? r.error + '. ' : '') + 'הקו״ח יוכנו במשימת הבוקר הבאה',
+  running: () => 'הקו״ח בהכנה. הם עוברים כמה קריאות ביקורת, אז זה לוקח זמן. תופיע הודעה כשיהיו מוכנים',
+  queued: r => (r.error ? r.error + '. ' : '') + 'הקו״ח יוכנו בריצה הקרובה של המשימה היומית. אפשר גם ללחוץ שוב',
   skipped: r => 'המשימה דילגה על המשרה: ' + r.reason,
   needs_text: () => 'אין טקסט משרה בכרטיס. הדבק אותו בעורך הקו״ח',
   disabled: () => 'הגשר למשימה כבוי בדשבורד הזה'
 };
-const ORDER_LABEL = { running: 'בהכנה…', queued: 'בתור לבוקר', ready: 'פתח קו״ח' };
+const ORDER_LABEL = { running: 'בהכנה…', queued: 'בתור', ready: 'פתח קו״ח' };
 // שומר את מצב ההזמנה ומציג אותו קבוע מתחת לכפתור
 function setOrder(key, r, btn) {
   const text = r.status === 'ready' ? 'הקו״ח מוכנים. לחץ ״פתח קו״ח״' : ORDER_TEXT[r.status](r);
@@ -433,7 +443,7 @@ $('#saveCv').onclick = async () => {
   await api('/api/cv', { method: 'POST', body: { label: $('#cvLabel').value, content: $('#cvContent').value } });
   loadCv(); alertBox('נשמר');
 };
-// טקסט חופשי הופך לכרטיס ידני במעקב, ומשם משימת הבוקר מכינה לו קו"ח
+// טקסט חופשי הופך לכרטיס ידני במעקב, ומשם מוזמנים לו קו"ח
 $('#tailorFree').onclick = async e => {
   const text = $('#jobText').value.trim();
   if (!text) return alertBox('הדבק טקסט משרה');
