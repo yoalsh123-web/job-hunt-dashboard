@@ -138,6 +138,14 @@ s2.adapters.fake = s.adapters.fake;
   db.exec('UPDATE scanner_rest SET next_at = 0'); status = 200;
   await s2.scan(db, { log: quiet }); assert.equal(row().fails, 0); assert(row().next_at > Date.now() + 19 * 3600_000, 'once a day'); assert.equal(s2.problems().length, 0);
   globalThis.fetch = realFetch;
+  // --- Comeet: התיאור יושב ב-custom_fields.details ---
+  const positions = [{ uid: 'A1.001', name: 'Data Student', employment_type: 'Part-time', location: { name: 'Ramat Gan, Israel', city: 'Ramat Gan', country: 'IL' }, url_active_page: 'https://demo.example/a1', custom_fields: { details: [{ name: 'Description', value: '<p>Build dashboards</p>' }] } }];
+  globalThis.fetch = async () => new Response(`<script>COMPANY_POSITIONS_DATA = ${JSON.stringify(positions)};\n</script>`);
+  const [cj] = await s2.adapters.comeet({ slug: 'demo', uid: '1' });
+  globalThis.fetch = realFetch;
+  assert(cj.text.includes('Build dashboards') && cj.text.includes('Part-time'), 'Comeet text and scope'); assert(ev(cj.title, cj.location, cj.text).score >= 60);
+  const list = JSON.parse(fs.readFileSync(require('path').join(__dirname, '..', 'scanner', 'sources.json'), 'utf8')).sources;
+  assert.equal(new Set(list.map(s => s.name)).size, list.length, 'each source appears once'); assert(list.every(s => s2.adapters[s.type]), 'every source has an adapter');
   console.log('scanner tests: OK');
 })().catch(e => { console.error(e); process.exit(1); });
 // התאמה חלשה (תחום אחד רק בתיאור, או בלי תחום) נשארת מתחת ל-60, כדי לא לדחוק משרות מהבוט מתור הקו"ח
