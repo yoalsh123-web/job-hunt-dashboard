@@ -133,6 +133,7 @@ for (const t of ['Third-year B.Sc. student', 'in your 3rd year of studies', 'Ele
 for (const t of ['available at least 4 days a week', 'זמינות ל-4 ימי עבודה לפחות', 'זמינות לעבודה 4 ימים בשבוע', '4-5 days per week', 'ארבעה ימים בשבוע'])
   assert.deepEqual(labels(t), ['4 ימים בשבוע או יותר'], t);
 assert.deepEqual(labels('סטודנט בשנה האחרונה ללימודים. זמינות לעבודה 4 ימים בשבוע. ידע באקסל. ניסיון קודם יתרון.').length, 2, 'whole post on one line');
+assert.deepEqual(labels('Electronics, third year or above Good understanding of digital and analog circuits Lab experience - advantage'), ['נדרשת שנה שלישית'], 'an advantage further along the line is about something else');
 for (const t of ['second or third year student', "שנה ב' או ג'", "שנה ב'-ג'", 'second year student', 'at least 4 semesters remaining', 'We grew a lot in the last year', 'בשנה האחרונה גדלנו פי שניים', 'final-year project', '3-4 days a week', '3 days a week', 'up to 4 days a week', '24/7 shifts', '3 days from the office',
   'Third year student - advantage', '3-4 ימים בשבוע', 'עבודה ב 3-–4 משמרות בשבוע', 'עד 4 ימים בשבוע'])
   assert.deepEqual(labels(t), [], t);
