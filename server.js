@@ -162,7 +162,7 @@ const routes = {
     const rows = db.prepare(`
       SELECT j.id, j.score, j.title, j.location, j.scope, j.field, j.why, j.link, j.source, j.status,
              j.classified_at, j.posted_at, m.group_name, m.text, a.id AS application_id, a.stage,
-             b.company AS brief_company, b.job_he, b.company_he, k.workload, k.evidence, k.hidden, k.maybe_of, k.company, k.company_sure, k.name,
+             b.company AS brief_company, b.job_he, b.company_he, k.workload, k.evidence, k.hidden, k.maybe_of, k.company, k.company_sure, k.name, k.warnings,
              ${curate.cvOf('j.id')} AS cv_id
       FROM jobs j
       LEFT JOIN messages m ON m.id = j.message_id
@@ -177,7 +177,7 @@ const routes = {
     // איפה עוד פורסמה אותה משרה, ומשרה דומה שלא היינו בטוחים לגביה
     const copies = db.prepare('SELECT j.link, COALESCE(m.group_name, j.source) AS place FROM job_curation k JOIN jobs j ON j.id = k.job_id LEFT JOIN messages m ON m.id = j.message_id WHERE k.dup_of = ?');
     const similar = db.prepare('SELECT j.id, j.title, j.link, j.status, a.stage FROM jobs j LEFT JOIN applications a ON a.job_id = j.id WHERE j.id = ?');
-    return rows.map(r => ({ ...r, copies: copies.all(r.id), similar: r.maybe_of ? similar.get(r.maybe_of) : null }));
+    return rows.map(r => ({ ...r, warnings: JSON.parse(r.warnings || '[]'), copies: copies.all(r.id), similar: r.maybe_of ? similar.get(r.maybe_of) : null }));
   },
 
   // דחייה מהירה מהפיד
