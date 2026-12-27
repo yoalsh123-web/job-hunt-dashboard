@@ -64,13 +64,15 @@ function fitCv(page) {
   if (!width) return true;                 // הטאב סגור, יותאם כשייפתח
   page.style.zoom = 1;
   page.style.setProperty('--g', 1);
+  // scrollHeight לא כולל את השוליים התחתונים, ולכן מודדים את סוף התוכן. 8 פיקסלים הם רזרבה להבדלים בין המסך להדפסה
+  const bottom = () => page.lastElementChild.getBoundingClientRect().bottom - page.getBoundingClientRect().top + parseFloat(getComputedStyle(page).paddingBottom) + 8;
   let k = 1.14;
-  const over = () => { page.style.setProperty('--k', k.toFixed(3)); return page.scrollHeight > A4.h; };
+  const over = () => { page.style.setProperty('--k', k.toFixed(3)); return bottom() > A4.h; };
   while (over() && k > .84) k -= .01;
-  const fits = page.scrollHeight <= A4.h;
+  const fits = bottom() <= A4.h;
   // נשאר מקום בתחתית: מגדילים את המרווחים, לא את הכתב
   let g = 1;
-  while (fits && g < 2.2) { page.style.setProperty('--g', (g + .05).toFixed(2)); if (page.scrollHeight > A4.h) { page.style.setProperty('--g', g.toFixed(2)); break; } g += .05; }
+  while (fits && g < 2.2) { page.style.setProperty('--g', (g + .05).toFixed(2)); if (bottom() > A4.h) { page.style.setProperty('--g', g.toFixed(2)); break; } g += .05; }
   page.style.zoom = Math.min(1, width / A4.w);
   return fits;
 }
