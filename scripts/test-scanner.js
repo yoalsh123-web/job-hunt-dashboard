@@ -67,6 +67,10 @@ s2.adapters.fake = s.adapters.fake;
   // --- מתאם דף משרות: רשימה בלי API, פרטים מ-JSON-LD, ורק משרות סטודנט ---
   const ld = (city, org) => `<script type="application/ld+json">${JSON.stringify({ '@type': 'JobPosting', description: '<p>SQL and Power BI</p>', hiringOrganization: { name: org }, jobLocation: { address: { addressLocality: city, addressCountry: 'IL' } } })}</script>`;
   const pages = { '/robots.txt': 'User-agent: *\nDisallow: /private', '/list': '<a href="/job/101/x">סטודנט/ית BI</a><a href="/job/101/x">פרטים</a><a href="/job/102/x">Data Student</a><a href="/job/103/x">מנהל/ת חשבונות</a><h3>משרת סטודנט.ית PMO</h3><p>x</p><a href="/job/104/x">פרטי המשרה</a><a href="/about">סטודנטים</a>', '/job/101/x': ld('תל אביב', 'Acme'), '/job/102/x': ld('כרמיאל', 'Far'), '/job/104/x': ld('חיפה', 'Far2') };
+  // עמוד של חברה אחת: מספיק שהתקציר מזכיר סטודנט
+  const card = (id, title, body) => `<h3>${title}</h3><span>תל אביב</span><p>${body}</p><a href="/job/${id}/x">פרטי המשרה</a><a href="/job/${id}/x">הגשת מועמדות</a>`;
+  pages['/firm'] = card(201, 'רפרנט/ית תפעול', 'משרה חלקית, מתאים גם לסטודנטים') + card(202, 'אנליסט/ית', 'משרה מלאה, מתאים לסטודנט') + card(203, 'חתם/ת', 'משרה מלאה');
+  for (const id of [201, 202]) pages[`/job/${id}/x`] = ld('תל אביב', 'Firm Ltd');
   const srv = require('http').createServer((q, r) => { r.statusCode = pages[q.url] ? 200 : 404; r.end(pages[q.url] || ''); }).listen(0);
   await new Promise(r => srv.once('listening', r));
   const base = `http://127.0.0.1:${srv.address().port}`;
@@ -75,6 +79,10 @@ s2.adapters.fake = s.adapters.fake;
   assert.deepEqual(listed.map(j => j.title), ['סטודנט/ית BI', 'Data Student', 'משרת סטודנט.ית PMO']);
   assert.deepEqual(await listed[0].detail(), { text: 'SQL and Power BI', location: 'תל אביב, IL', company: 'Acme', posted: undefined, title: 'סטודנט/ית BI' });
   await assert.rejects(s2.adapters.page({ ...src, urls: [base + '/private'] }), /robots/);
+  const firm = await s2.adapters.page({ ...src, name: 'Firm', board_site: false, company_page: true, urls: [base + '/firm'] });
+  assert.deepEqual(firm.map(j => j.title), ['רפרנט/ית תפעול', 'אנליסט/ית']);
+  assert.doesNotMatch((await firm[0].detail()).text, /היקף משרה/); assert.match((await firm[1].detail()).text, /היקף משרה: מלאה/);
+  assert.equal((await s2.adapters.page({ ...src, urls: [base + '/firm'], emptyOk: true })).length, 0, 'a general board still needs it in the title');
   fs.writeFileSync(tmp, JSON.stringify({ sources: [src] }));
   const pg = await s2.scan(new DatabaseSync(':memory:'), { dryRun: true, log: quiet });
   assert.deepEqual(pg.inserted.map(i => [i.company, i.score >= 60]), [['Acme', true]], JSON.stringify(pg));
