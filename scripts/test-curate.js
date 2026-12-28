@@ -128,13 +128,13 @@ const labels = t => demands(t).warnings.map(w => w.label);
 assert.deepEqual(labels('Holds a BSc in Physics\nLooking for MSc students'), ['ייתכן שמיועדת לתואר מתקדם'], 'mixed signals: shown with a warning');
 for (const t of ['סטודנט בשנה האחרונה ללימודים', "Students in the last year of their Bachelor's degree", 'penultimate or final year of a degree', 'suitable for final-year students', "סטודנט שנה ד'"])
   assert.deepEqual(labels(t), ['נדרשת שנה מתקדמת בתואר'], t);
-for (const t of ['Third-year B.Sc. student', 'in your 3rd year of studies', 'Electrical Engineering, third year or above', "סטודנט/ית שנה ג' ומעלה", 'שנה שלישית'])
+for (const t of ['Third-year B.Sc. student', 'in your 3rd year of studies', 'Electrical Engineering, third year or above', "סטודנט/ית שנה ג' ומעלה", 'שנה שלישית', 'student in 3rd or 4th year (mandatory, 4th preferred)'])
   assert.deepEqual(labels(t), ['נדרשת שנה שלישית'], t);
 for (const t of ['available at least 4 days a week', 'זמינות ל-4 ימי עבודה לפחות', 'זמינות לעבודה 4 ימים בשבוע', '4-5 days per week', 'ארבעה ימים בשבוע'])
   assert.deepEqual(labels(t), ['4 ימים בשבוע או יותר'], t);
 assert.deepEqual(labels('סטודנט בשנה האחרונה ללימודים. זמינות לעבודה 4 ימים בשבוע. ידע באקסל. ניסיון קודם יתרון.').length, 2, 'whole post on one line');
 assert.deepEqual(labels('Electronics, third year or above Good understanding of digital and analog circuits Lab experience - advantage'), ['נדרשת שנה שלישית'], 'an advantage further along the line is about something else');
-for (const t of ['second or third year student', "שנה ב' או ג'", "שנה ב'-ג'", 'second year student', 'at least 4 semesters remaining', 'We grew a lot in the last year', 'בשנה האחרונה גדלנו פי שניים', 'final-year project', '3-4 days a week', '3 days a week', 'up to 4 days a week', '24/7 shifts', '3 days from the office',
+for (const t of ['second or third year student', 'Second- or third-year student', 'at the end of 2nd or beginning of 3rd year', "סוף שנה ב' או תחילת שנה ג'", "שנה ב' או ג'", "שנה ב'-ג'", 'second year student', 'at least 4 semesters remaining', 'We grew a lot in the last year', 'בשנה האחרונה גדלנו פי שניים', 'final-year project', '3-4 days a week', '3 days a week', 'up to 4 days a week', '24/7 shifts', '3 days from the office',
   'Third year student - advantage', '3-4 ימים בשבוע', 'עבודה ב 3-–4 משמרות בשבוע', 'עד 4 ימים בשבוע'])
   assert.deepEqual(labels(t), [], t);
 add(40, 'Research Student – Labs', 'תל אביב', 'https://labs.example/j/40040', 'scanner:page', 'We are seeking MSc or PhD students.');
