@@ -88,3 +88,23 @@ assert(!b.pendingItems(db).some(i => i.key === `app-${card}`));
 b.requestCv(db, `app-${card}`);
 assert(b.pendingItems(db).find(i => i.key === `app-${card}`).ordered_at);
 console.log('bridge tests: OK');
+
+// משרה סגורה לא נכנסת לפיד, ודף שלא נקרא לא נחשב סגור
+(async () => {
+  const { closedReason } = require('../lib/scanner');
+  const yes = async () => true, page = t => async () => t, fail = status => async () => { throw Object.assign(new Error('x'), { status }); };
+  assert.equal(await closedReason('u', fail(404), yes), '404');
+  assert.equal(await closedReason('u', fail(429), yes), null);
+  assert.equal(await closedReason('u', fail(undefined), yes), null);
+  assert(await closedReason('u', page('<p>This job is no longer accepting applications</p>'), yes));
+  assert(await closedReason('u', page('<p>This exact role may not be open today but could open soon</p>'), yes));
+  assert.equal(await closedReason('u', page('<script>"job is closed"</script><p>Student. Apply now</p>'), yes), null);
+  assert.equal(await closedReason('u', page('job is closed'), async () => false), null, 'robots respected');
+
+  put('found/web-dddddd4.json', { company: 'Gone', title: 'Ops Student', link: 'https://gone.example/job' });
+  put('found/web-eeeeee5.json', { company: 'Open', title: 'PMO Student', link: 'https://open.example/job' });
+  assert.equal(await b.dropClosed(db, async u => u.includes('gone') ? '404' : null), 1);
+  assert.equal(b.importFound(db), 1, 'only the open job enters');
+  assert.equal(db.prepare("SELECT decision FROM web_jobs WHERE key = 'web-dddddd4'").get().decision, 'closed');
+  console.log('closed jobs ok');
+})().catch(e => { console.error(e); process.exit(1); });
